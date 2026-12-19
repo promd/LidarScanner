@@ -22,6 +22,8 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 import pyqtgraph as pg
 
 from lds_protocol import LdsParser
+from version import __version__
+import update
 from demo_device import DemoLidar
 
 try:
@@ -62,6 +64,7 @@ QPushButton#run[active="true"] {{ background: #2fd08a; color: #04140f; }}
 QPushButton#halt {{ background: #7a2630; color: white; font-weight: 600; border: none; padding: 5px 16px; }}
 QPushButton#halt[active="true"] {{ background: {ERR}; }}
 QPushButton#run:disabled, QPushButton#halt:disabled {{ background: #1a2530; color: #50606c; }}
+QPushButton#update {{ background: #ffb020; color: #1a1205; font-weight: 600; border: none; padding: 3px 14px; }}
 QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox {{ background: #0f161d; border: 1px solid #27404d; border-radius: 6px; padding: 3px 6px; }}
 QCheckBox::indicator {{ width: 14px; height: 14px; }}
 QPlainTextEdit, QTableWidget {{ background: #0a0e12; border: 1px solid {GRID}; border-radius: 6px;
@@ -272,7 +275,7 @@ class Radar(pg.PlotWidget):
 class MainWindow(QtWidgets.QMainWindow):
     def __init__(self, demo=True):
         super().__init__()
-        self.setWindowTitle("LidarScanner · LDS-007")
+        self.setWindowTitle(f"LidarScanner {__version__} · LDS-007")
         self.resize(1500, 900)
         self.src = None
         self.parser = LdsParser()
@@ -449,7 +452,17 @@ class MainWindow(QtWidgets.QMainWindow):
         rl = QtWidgets.QVBoxLayout(root)
         rl.addLayout(bar)
         rl.addWidget(split, 1)
-        rl.addWidget(self.status)
+        foot = QtWidgets.QHBoxLayout()
+        foot.addWidget(self.status, 1)
+        self.update_btn = QtWidgets.QPushButton()
+        self.update_btn.setObjectName("update")
+        self.update_btn.hide()
+        self.update_btn.clicked.connect(self.install_update)
+        foot.addWidget(self.update_btn)
+        ver = QtWidgets.QLabel(f"v{__version__}")
+        ver.setStyleSheet(f"color: {DIM};")
+        foot.addWidget(ver)
+        rl.addLayout(foot)
         self.setCentralWidget(root)
         self.setStyleSheet(STYLE)
 
@@ -480,6 +493,14 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.refresh_ports()
         self._mode_changed()
+
+        # ---------- Update-Prüfung (GitHub-Releases, im Hintergrund) ----------
+        self._update_found = None
+        update.im_hintergrund(lambda gefunden: setattr(self, "_update_found", gefunden))
+        self._update_timer = QtCore.QTimer(self)
+        self._update_timer.timeout.connect(self._check_update_result)
+        self._update_timer.start(500)
+        self._update_polls = 0
         if demo:
             self.toggle()
             self.start_lidar()
@@ -822,6 +843,42 @@ class MainWindow(QtWidgets.QMainWindow):
                 fh.write(f"{a};{dd};{int(self.inten[a])};{int(self.inv_mask[a])};"
                          f"{int(self.weak_mask[a])};{dd * math.cos(r):.0f};{dd * math.sin(r):.0f}\n")
         self.status.setText(f"Gespeichert: {fn}")
+
+    def _check_update_result(self):
+        self._update_polls += 1
+        if self._update_found:
+            ver, _url = self._update_found
+            self.update_btn.setText(f"⬆ Update {ver} installieren")
+            self.update_btn.setToolTip("Neue Version auf GitHub gefunden")
+            self.update_btn.show()
+            self._update_timer.stop()
+        elif self._update_polls > 30:  # 15 s, danach nicht mehr nachsehen
+            self._update_timer.stop()
+
+    def install_update(self):
+        if not self._update_found:
+            return
+        ver, url = self._update_found
+        antwort = QtWidgets.QMessageBox.question(
+            self, "Update installieren",
+            f"LidarScanner {ver} ist verfügbar (installiert: {__version__}).\n\n"
+            "Jetzt herunterladen und den Installer starten?\n"
+            "LidarScanner wird dafür beendet.")
+        if antwort != QtWidgets.QMessageBox.Yes:
+            return
+        self.update_btn.setEnabled(False)
+        self.update_btn.setText("Lade Update …")
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
+        QtWidgets.QApplication.processEvents()
+        pfad = update.herunterladen(url)
+        QtWidgets.QApplication.restoreOverrideCursor()
+        if pfad and update.installer_starten(pfad):
+            self.close()
+            return
+        self.update_btn.setEnabled(True)
+        self.update_btn.setText(f"⬆ Update {ver} installieren")
+        QtWidgets.QMessageBox.warning(self, "Update", "Das Update konnte nicht geladen werden.\n"
+                                      "Bitte später erneut versuchen oder von GitHub laden.")
 
     def closeEvent(self, ev):
         if self.src:

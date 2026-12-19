@@ -37,6 +37,8 @@ Start und Stop schicken intern `startlds$` und `stoplds$`. Das `$` ist nur das E
 
 ## Standalone-Programm (ohne Python)
 
-- Fertige Datei: `LidarScanner.exe` aus dem GitHub-Release (oder selbst gebaut unter `dist\`) – Doppelklick genügt, startet direkt im Hardware-Modus (COM-Port wählen → Verbinden → Start/Stop).
+- Installer `LidarScanner-Setup-<Version>.exe` aus dem GitHub-Release: installiert ohne Administratorrechte, legt Startmenü- und auf Wunsch Desktop-Verknüpfung an. Deinstallieren über Windows-Einstellungen → Apps.
+- Ohne Installation: `LidarScanner-<Version>-portable.exe` – Doppelklick genügt, startet direkt im Hardware-Modus.
+- Updates: Gibt es eine neue Version, erscheint unten rechts **⬆ Update installieren**.
 - Demo ohne Hardware: `LidarScanner.exe --demo`
-- Neu bauen nach Code-Änderungen: `packaging\build_exe.bat`
+- Neu bauen nach Code-Änderungen: `packaging\build_exe.bat` (Installer und portable EXE unter `artifacts\`)

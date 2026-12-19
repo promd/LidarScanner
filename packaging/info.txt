@@ -1,0 +1,17 @@
+﻿LidarScanner
+
+Echtzeit-Radar für den Laser-Distanzsensor LDS-007 aus einem
+Saugroboter, angeschlossen über ein ESP32-Trägerboard.
+
+- Radar mit Scan-Strahl, Punkte nach Entfernung oder Signalstärke
+- „LDS007 suchen“ findet den richtigen COM-Port, ▶ Start / ■ Stop
+- 12 Live-Kennzahlen, Drehzahlverlauf, Profil, Frame-Decoder, Hex-Daten
+- CSV-Export des aktuellen Scans
+- Demo-Gerät ohne Hardware (Startmenü: „LidarScanner Demo“)
+- Meldet neue Versionen und installiert sie auf Wunsch
+
+Vor dem Start: Trägerboard extern versorgen (USB-C 5 V oder DC) und
+den ESP32 per USB-Datenkabel an den PC anschließen. Die Firmware liegt
+auf GitHub unter software/firmware.
+
+Die Installation braucht keine Administratorrechte.

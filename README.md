@@ -42,6 +42,7 @@ Der LDS-007 dreht sich gut 4-mal pro Sekunde, misst rund 1000 Punkte pro Sekunde
 | 📈 **12 Live-Kennzahlen** | Drehzahl, Scan-Frequenz, Punkte/s, Gültigkeit, Prüfsummenfehler, Datenrate … |
 | 🔬 **Bis aufs Byte** | jeder 22-Byte-Frame dekodiert, dazu der rohe Hex-Strom |
 | ▶ **Ein Klick** | „LDS007 suchen“ findet den richtigen COM-Port, ▶ Start / ■ Stop steuern den Motor |
+| ⬆ **Updates** | meldet neue Versionen auf GitHub und installiert sie auf Wunsch |
 | 💾 **Export** | Scan als CSV mit Winkel, Distanz, Intensität und Flags |
 | 🧪 **Demo ohne Hardware** | `LidarScanner.exe --demo` simuliert einen Raum mit Säule, Glasfront, Schrank und einer laufenden Person |
 
@@ -91,12 +92,14 @@ Versorgung extern über USB-C 5 V oder die DC-Buchse (ESP32 + Lidar ≈ 0,5 A) �
 
 ## 🚀 Loslegen in 60 Sekunden
 
-1. **[LidarScanner.exe herunterladen](https://github.com/wikischwemler-ops/LidarScanner/releases/latest)** – läuft ohne Python.
+1. **[LidarScanner-Setup herunterladen](https://github.com/wikischwemler-ops/LidarScanner/releases/latest)** und installieren – ohne Python, ohne Administratorrechte. Der Installer zeigt in einer kleinen Animation, wie es geht. Ohne Installation: die portable EXE aus demselben Release.
 2. Firmware [`esp32_lidar_bridge.ino`](software/firmware/esp32_lidar_bridge/esp32_lidar_bridge.ino) mit der Arduino-IDE auf den ESP32 laden (Board „ESP32 Dev Module“).
 3. Lidar wie oben anschließen, Trägerboard extern versorgen, ESP32 per USB an den PC.
 4. EXE starten → **LDS007 suchen** → **Verbinden** → **▶ Start**. Nach 1–2 s erscheint dein Raum.
 
-Keine Hardware zur Hand? `LidarScanner.exe --demo`.
+Keine Hardware zur Hand? Startmenü → **LidarScanner Demo** (oder `LidarScanner.exe --demo`).
+
+Neue Versionen meldet LidarScanner selbst: unten rechts erscheint **⬆ Update installieren**, ein Klick lädt den neuen Installer und startet ihn.
 
 Alle Bilder auf einer Seite: **LidarScanner_Uebersicht.html** im [Release](https://github.com/wikischwemler-ops/LidarScanner/releases/latest) · Kurzanleitung: [ANLEITUNG.md](ANLEITUNG.md)
 
@@ -114,7 +117,7 @@ python lidar_gui.py            # Demo-Gerät
 python lidar_gui.py --serial   # echter Lidar
 ```
 
-EXE bauen: `packaging\build_exe.bat` · Screenshots und Animationen neu aufnehmen: `python packaging/capture_media.py` · Diagramme: `python packaging/svg_to_png.py`
+Installer und portable EXE bauen: `tools\build_installer.ps1` (braucht Inno Setup 6) · Screenshots und Animationen neu aufnehmen: `python packaging/capture_media.py` · Diagramme: `python packaging/svg_to_png.py`
 </details>
 
 <details>
@@ -139,7 +142,8 @@ hardware/   Beschaltung, Schaltplan (SVG/PNG), Mechanik (Konzept 3D-Druck-Träge
 software/
   gui/      Python-GUI (Radar, Drehzahl, Rohdaten), Parser, Demo-Gerät
   firmware/ ESP32-Brücke „LDS007“ (Arduino)
-packaging/  EXE bauen, Symbol, Screenshots/Animationen und Diagramme erzeugen
+packaging/  Installer (Inno Setup), Grafiken, Screenshots/Animationen und Diagramme erzeugen
+tools/      Build-Skript, Git-Hook-Einrichtung
 docs/       Übersicht (HTML), Systembild, Banner, Recherche, Bilder, Mitschnitte
 ```
 </details>

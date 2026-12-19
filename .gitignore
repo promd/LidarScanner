@@ -4,4 +4,7 @@ __pycache__/
 *.csv
 build/
 dist/
-*.spec
+/*.spec
+artifacts/build-portable/
+artifacts/
+packaging/howto/
