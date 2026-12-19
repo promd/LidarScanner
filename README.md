@@ -7,6 +7,7 @@
   <img src="https://img.shields.io/badge/Windows-EXE_ohne_Python-0b1016?style=for-the-badge&logo=windows&logoColor=28e0b0" alt="Windows">
   <img src="https://img.shields.io/badge/ESP32-Firmware-0b1016?style=for-the-badge&logo=espressif&logoColor=ff6a4a" alt="ESP32">
   <img src="https://img.shields.io/badge/Python-PyQt5_·_pyqtgraph-0b1016?style=for-the-badge&logo=python&logoColor=ffcc60" alt="Python">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/Lizenz-MIT-0b1016?style=for-the-badge&labelColor=28e0b0&color=0b1016" alt="Lizenz MIT"></a>
 </p>
 
 <p align="center"><b>Aus einem ausgedienten Saugroboter wird ein 360°-Laserscanner.</b><br>
@@ -135,6 +136,10 @@ packaging/  EXE bauen, Symbol, Screenshots/Animationen und Diagramme erzeugen
 docs/       Übersicht (HTML), Systembild, Banner, Recherche, Bilder, Mitschnitte
 ```
 </details>
+
+## Lizenz
+
+[MIT](LICENSE) – Code, Firmware, Zeichnungen und 3D-Modelle dürfen frei genutzt, verändert und nachgebaut werden, solange der Lizenzhinweis erhalten bleibt.
 
 ## Branch-Namen
 
