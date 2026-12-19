@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LidarScanner – Übersicht</title>
+<style>
+  :root { --bg:#0b1016; --card:#121a22; --line:#1f2b36; --txt:#d6e2e8; --mut:#8aa0ad; --acc:#28e0b0; --blue:#7fb0ff; --red:#ff8a6a; --amb:#ffcc60; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.55 "Segoe UI", system-ui, sans-serif; }
+  header { padding:48px 24px 24px; max-width:1180px; margin:auto; }
+  h1 { margin:0; font-size:clamp(28px,4vw,42px); letter-spacing:.5px; }
+  h1 span { color:var(--acc); }
+  .lead { color:var(--mut); max-width:760px; }
+  nav { display:flex; gap:10px; flex-wrap:wrap; margin-top:18px; }
+  nav a { color:var(--acc); text-decoration:none; border:1px solid #28e0b055; border-radius:999px; padding:4px 14px; font-size:14px; }
+  nav a:hover { background:#28e0b01a; }
+  main { max-width:1180px; margin:auto; padding:0 24px 64px; }
+  section { margin-top:40px; }
+  h2 { font-size:22px; margin:0 0 14px; color:#fff; border-left:4px solid var(--acc); padding-left:12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; }
+  .grid { display:grid; gap:18px; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); }
+  img { max-width:100%; border-radius:10px; display:block; }
+  figure { margin:0; }
+  figcaption { color:var(--mut); font-size:14px; margin-top:8px; }
+  table { border-collapse:collapse; width:100%; font-size:15px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); }
+  th { color:var(--mut); font-weight:600; }
+  code { background:#0e151c; border:1px solid var(--line); border-radius:6px; padding:1px 6px; color:#bfe; }
+  .dot { display:inline-block; width:12px; height:12px; border-radius:50%; vertical-align:middle; margin-right:6px; }
+  ol li { margin:4px 0; }
+  .hero { display:grid; gap:18px; grid-template-columns: 1fr 1fr; align-items:center; }
+  @media (max-width: 860px) { .hero { grid-template-columns:1fr; } }
+  footer { color:var(--mut); font-size:13px; text-align:center; padding:24px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Lidar<span>Scanner</span></h1>
+  <p class="lead">Ein ausgebauter Laser-Distanzsensor LDS-007 aus einem Saugroboter, angeschlossen über ein ESP32-Trägerboard, zeigt seine 360°-Punktwolke in Echtzeit als Radar auf dem PC.</p>
+  <nav>
+    <a href="#gui">Oberfläche</a><a href="#system">Systembild</a><a href="#beschaltung">Beschaltung</a>
+    <a href="#bedienung">Bedienung</a><a href="#farben">Farben &amp; Zeichen</a><a href="#technik">Technik</a>
+  </nav>
+</header>
+<main>
+  <section id="gui">
+    <h2>Oberfläche</h2>
+    <div class="hero">
+      <figure class="card"><img src="images/radar_animation.gif" alt="Radar-Animation"><figcaption>Radar im Betrieb (Demo-Gerät): Scan-Strahl mit Nachleucht-Fächer, Punkte blenden mit dem Alter aus.</figcaption></figure>
+      <div class="card">
+        <p>Die GUI läuft als <b>LidarScanner.exe</b> ohne Python. Links das Radar, rechts Kennzahlen, Drehzahlverlauf, Profil, dekodierter Frame und Hex-Rohdaten.</p>
+        <p>Ohne Hardware zeigt <code>LidarScanner.exe --demo</code> einen simulierten Raum mit Säule, Schrank, Glasfront und einer Person, die im Kreis läuft.</p>
+      </div>
+    </div>
+    <div class="grid" style="margin-top:18px">
+      <figure class="card"><img src="images/gui_laeuft.png" alt="GUI läuft"><figcaption>Lidar läuft: ▶ Start ist grün, die Punktwolke baut sich auf.</figcaption></figure>
+      <figure class="card"><img src="images/gui_gestoppt.png" alt="GUI gestoppt"><figcaption>Nach ■ Stop: Strahl aus, die Punkte verblassen.</figcaption></figure>
+    </div>
+  </section>
+
+  <section id="system">
+    <h2>Systembild</h2>
+    <figure class="card"><img src="images/systembild.png" alt="Systembild"><figcaption>PC ⇄ USB ⇄ ESP32-Brücke ⇄ UART ⇄ LDS-007, Versorgung extern am Trägerboard.</figcaption></figure>
+  </section>
+
+  <section id="beschaltung">
+    <h2>Beschaltung</h2>
+    <figure class="card"><img src="images/beschaltung_esp32.png" alt="Beschaltung ESP32 und LDS-007"><figcaption>ESP32-Trägerboard und LDS-007, Kabelfarben am eigenen Stecker gemessen.</figcaption></figure>
+    <div class="card" style="margin-top:18px">
+      <table>
+        <tr><th>Lidar-Kabel</th><th>Funktion</th><th>ESP32-Trägerboard</th></tr>
+        <tr><td><span class="dot" style="background:#d22"></span>rot</td><td>VCC 5 V</td><td>V-Pin (Jumper auf 5 V)</td></tr>
+        <tr><td><span class="dot" style="background:#3a6fd8"></span>blau</td><td>GND</td><td>GND</td></tr>
+        <tr><td><span class="dot" style="background:#d9a400"></span>gelb</td><td>TX (Daten raus)</td><td>GPIO16 (RX2)</td></tr>
+        <tr><td><span class="dot" style="background:#1a9a2a"></span>grün</td><td>RX (Befehle rein)</td><td>GPIO17 (TX2)</td></tr>
+      </table>
+      <p style="color:var(--mut)">Versorgung extern (USB-C 5 V oder DC-Buchse), ESP32 und Lidar brauchen zusammen etwa 0,5 A. Der ESP32 meldet sich am PC als <code>LDS007</code>.</p>
+    </div>
+  </section>
+
+  <section id="bedienung">
+    <h2>Bedienung</h2>
+    <div class="grid">
+      <div class="card"><b>Starten</b>
+        <ol><li>Trägerboard extern versorgen, ESP32 per USB an den PC.</li><li><b>LidarScanner.exe</b> starten.</li><li><b>LDS007 suchen</b> → <b>Verbinden</b>.</li><li><b>▶ Start</b>: Motor läuft an, nach 1–2 s erscheinen die Punkte.</li></ol></div>
+      <div class="card"><b>Stoppen</b>
+        <ol><li><b>■ Stop</b>: Motor hält an, der Strahl verschwindet.</li><li><b>Trennen</b> (hält den Lidar ebenfalls an).</li><li>Fenster schließen, danach Versorgung ab.</li></ol></div>
+      <div class="card"><b>Prüfbefehle an den ESP32</b>
+        <p><code>#ID?</code> → <code>#ID:LDS007</code>, <code>#INFO?</code>, <code>#PING</code>, <code>#FWD=0/1</code>, <code>#HELP</code>.<br>Start/Stop senden intern <code>startlds$</code> / <code>stoplds$</code>; das <code>$</code> ist nur das Endezeichen.</p></div>
+    </div>
+  </section>
+
+  <section id="farben">
+    <h2>Farben &amp; Zeichen im Radar</h2>
+    <div class="card"><table>
+      <tr><th>Zeichen</th><th>Bedeutung</th></tr>
+      <tr><td>Punktfarbe grün → gelb → orange</td><td>Entfernung (oder Intensität, umschaltbar): nah = warm, fern = grün</td></tr>
+      <tr><td><span style="color:#ff6a4a">✕</span> rotes Kreuz am Rand</td><td>ungültiger Messpunkt (Bit 15), z. B. Glas oder zu weit</td></tr>
+      <tr><td><span style="color:#ffb020">○</span> oranger Ring</td><td>schwaches Signal (Bit 14), z. B. dunkle Flächen</td></tr>
+      <tr><td>Strahl mit Fächer</td><td>nur Anzeige; dreht, solange Daten kommen. Geschwindigkeit per Schieber (s/U)</td></tr>
+      <tr><td>Verblassen</td><td>Alter des Punktes; Dauer im Zeitfeld der Leiste einstellbar (Standard 1,5 s)</td></tr>
+    </table></div>
+  </section>
+
+  <section id="technik">
+    <h2>Technik</h2>
+    <div class="grid">
+      <div class="card"><b>Datenformat</b><p>22-Byte-Frames ab <code>0xFA</code>, Index 0xA0–0xF9 (4° je Frame), Drehzahl-Rohwert ÷ 112,7 = U/min, 4 Punkte mit Distanz (mm) und Intensität, 16-Bit-Prüfsumme. Zusatzframes 0xFB/0xFC.</p></div>
+      <div class="card"><b>Software</b><p>Python 3.12, PyQt5, pyqtgraph, pyserial; als Einzel-EXE mit PyInstaller gebaut (<code>packaging/build_exe.bat</code>).</p></div>
+      <div class="card"><b>Mechanik</b><p>3D-Druck-Trägerplatte mit M3-Gewindeeinsätzen und O-Ring-gedämpfter Lidar-Lagerung: <code>hardware/mechanik/</code>.</p></div>
+    </div>
+  </section>
+</main>
+<footer>LidarScanner · Stand 19.12.2026</footer>
+</body>
+</html>

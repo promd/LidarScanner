@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 520" font-family="Segoe UI, Arial, sans-serif" font-size="14">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#28e0b0"/>
+    </marker>
+    <marker id="p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#ffb020"/>
+    </marker>
+  </defs>
+  <rect width="1100" height="520" fill="#0b1016"/>
+  <text x="30" y="44" font-size="24" font-weight="bold" fill="#e8f0f4">LidarScanner – Systembild</text>
+  <text x="30" y="70" fill="#8aa0ad">Vom drehenden Laser zum Radarbild auf dem PC</text>
+
+  <!-- PC -->
+  <rect x="30" y="120" width="300" height="250" rx="14" fill="#121a22" stroke="#28e0b0" stroke-width="2"/>
+  <text x="50" y="152" font-size="18" font-weight="bold" fill="#28e0b0">PC · LidarScanner.exe</text>
+  <g fill="#c8d6de" font-size="14">
+    <text x="50" y="184">• Radar mit Scan-Strahl</text>
+    <text x="50" y="208">• Drehzahl, Hz, Punkte/s, Fehler</text>
+    <text x="50" y="232">• Profil Distanz / Intensität</text>
+    <text x="50" y="256">• Frame-Decoder + Hex-Rohdaten</text>
+    <text x="50" y="280">• ▶ Start / ■ Stop, CSV-Export</text>
+    <text x="50" y="304">• „LDS007 suchen“ findet den Port</text>
+  </g>
+  <text x="50" y="346" fill="#8aa0ad" font-size="12">Python · PyQt5 · pyqtgraph (als EXE gebündelt)</text>
+
+  <!-- ESP32 -->
+  <rect x="420" y="120" width="260" height="250" rx="14" fill="#121a22" stroke="#4a8cff" stroke-width="2"/>
+  <text x="440" y="152" font-size="18" font-weight="bold" fill="#7fb0ff">ESP32 · Brücke</text>
+  <g fill="#c8d6de" font-size="14">
+    <text x="440" y="184">Firmware „LDS007“ 1.1</text>
+    <text x="440" y="208">• Lidar-Bytes 1:1 zum PC</text>
+    <text x="440" y="232">• startlds$ / stoplds$ zum Lidar</text>
+    <text x="440" y="256">• #ID?  →  #ID:LDS007</text>
+    <text x="440" y="280">• #INFO?  #PING  #FWD=0/1</text>
+  </g>
+  <text x="440" y="346" fill="#8aa0ad" font-size="12">UART2: GPIO16 (RX2) · GPIO17 (TX2)</text>
+
+  <!-- Lidar -->
+  <rect x="770" y="120" width="300" height="250" rx="14" fill="#121a22" stroke="#ff6a4a" stroke-width="2"/>
+  <text x="790" y="152" font-size="18" font-weight="bold" fill="#ff8a6a">Lidar LDS-007</text>
+  <g fill="#c8d6de" font-size="14">
+    <text x="790" y="184">• Laser-Triangulation, 360°</text>
+    <text x="790" y="208">• ≈ 4,5 U/s (≈ 268 U/min)</text>
+    <text x="790" y="232">• 22-Byte-Frames ab 0xFA</text>
+    <text x="790" y="256">• 4 Messpunkte je Frame (4°)</text>
+    <text x="790" y="280">• Distanz mm + Intensität</text>
+  </g>
+  <circle cx="1010" cy="320" r="30" fill="none" stroke="#ff6a4a" stroke-width="2"/>
+  <line x1="1010" y1="320" x2="1036" y2="305" stroke="#ff6a4a" stroke-width="3"/>
+  <circle cx="1010" cy="320" r="4" fill="#ff6a4a"/>
+
+  <!-- Datenpfeile -->
+  <line x1="340" y1="215" x2="410" y2="215" stroke="#28e0b0" stroke-width="3"/>
+  <text x="375" y="200" fill="#28e0b0" font-size="12" text-anchor="middle">USB</text>
+  <text x="375" y="240" fill="#8aa0ad" font-size="11" text-anchor="middle">115200</text>
+  <line x1="690" y1="215" x2="760" y2="215" stroke="#28e0b0" stroke-width="3"/>
+  <text x="725" y="200" fill="#28e0b0" font-size="12" text-anchor="middle">UART</text>
+  <text x="725" y="240" fill="#8aa0ad" font-size="11" text-anchor="middle">3,3 V · 8N1</text>
+
+  <path d="M340,215 l12,-7 v14 z M410,215 l-12,-7 v14 z M690,215 l12,-7 v14 z M760,215 l-12,-7 v14 z" fill="#28e0b0"/>
+  <path d="M550,378 l-7,12 h14 z M920,378 l-7,12 h14 z" fill="#ffb020"/>
+  <!-- Versorgung -->
+  <rect x="400" y="420" width="300" height="64" rx="12" fill="#1c1608" stroke="#ffb020" stroke-width="2"/>
+  <text x="418" y="448" font-weight="bold" fill="#ffcc60">Externe Versorgung</text>
+  <text x="418" y="470" fill="#c8b890" font-size="13">USB-C 5 V oder DC 12 V am Trägerboard</text>
+  <line x1="550" y1="418" x2="550" y2="390" stroke="#ffb020" stroke-width="3"/>
+  <polyline points="700,452 920,452 920,390" fill="none" stroke="#ffb020" stroke-width="3"/>
+  <text x="800" y="442" fill="#ffcc60" font-size="12" text-anchor="middle">5 V an Lidar-VCC (≈ 400 mA)</text>
+</svg>

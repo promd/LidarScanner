@@ -1,0 +1,848 @@
+#!/usr/bin/env python3
+"""
+LidarScanner GUI – Echtzeit-Radar fuer den Lidar LDS-007.
+
+Start:
+    pip install -r requirements.txt
+    python lidar_gui.py            # Demo-Geraet (Standard)
+    python lidar_gui.py --serial   # echte Hardware ueber USB-UART
+
+Das Datenformat stammt vom LDS-006 und ist fuer den LDS-007 noch nicht
+verifiziert (siehe lds_protocol.py).
+"""
+
+import argparse
+import math
+import sys
+import time
+from collections import deque
+
+import numpy as np
+from PyQt5 import QtCore, QtGui, QtWidgets
+import pyqtgraph as pg
+
+from lds_protocol import LdsParser
+from demo_device import DemoLidar
+
+try:
+    import serial
+    import serial.tools.list_ports
+except ImportError:
+    serial = None
+
+# ----------------------------------------------------------------------------
+# Farben / Stil
+# ----------------------------------------------------------------------------
+BG = "#0b0f14"
+PANEL = "#121820"
+GRID = "#1d2a33"
+ACCENT = "#28e0b0"
+TEXT = "#c8d6e0"
+DIM = "#6b7f8c"
+WARN = "#ffb347"
+ERR = "#ff5c6c"
+
+CMAP = pg.ColorMap(
+    [0.0, 0.25, 0.5, 0.75, 1.0],
+    [(255, 70, 110), (255, 170, 60), (240, 240, 90), (60, 230, 170), (60, 140, 255)])
+
+STYLE = f"""
+QWidget {{ background: {BG}; color: {TEXT}; font-family: 'Segoe UI', 'Inter', sans-serif; font-size: 10pt; }}
+QFrame#panel {{ background: {PANEL}; border: 1px solid {GRID}; border-radius: 10px; }}
+QLabel#title {{ color: {DIM}; font-size: 8pt; letter-spacing: 1px; }}
+QLabel#value {{ color: {TEXT}; font-size: 17pt; font-weight: 600; }}
+QLabel#unit  {{ color: {DIM}; font-size: 8pt; }}
+QLabel#h {{ color: {ACCENT}; font-size: 9pt; font-weight: 600; letter-spacing: 1px; }}
+QPushButton {{ background: #1a2530; border: 1px solid #27404d; border-radius: 6px; padding: 5px 12px; }}
+QPushButton:hover {{ border-color: {ACCENT}; }}
+QPushButton#primary {{ background: {ACCENT}; color: #04140f; font-weight: 600; border: none; }}
+QPushButton#primary[connected="true"] {{ background: {ERR}; color: white; }}
+QPushButton#run {{ background: #1f6f4a; color: white; font-weight: 600; border: none; padding: 5px 16px; }}
+QPushButton#run[active="true"] {{ background: #2fd08a; color: #04140f; }}
+QPushButton#halt {{ background: #7a2630; color: white; font-weight: 600; border: none; padding: 5px 16px; }}
+QPushButton#halt[active="true"] {{ background: {ERR}; }}
+QPushButton#run:disabled, QPushButton#halt:disabled {{ background: #1a2530; color: #50606c; }}
+QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox {{ background: #0f161d; border: 1px solid #27404d; border-radius: 6px; padding: 3px 6px; }}
+QCheckBox::indicator {{ width: 14px; height: 14px; }}
+QPlainTextEdit, QTableWidget {{ background: #0a0e12; border: 1px solid {GRID}; border-radius: 6px;
+    font-family: Consolas, 'JetBrains Mono', monospace; font-size: 9pt; }}
+QHeaderView::section {{ background: {PANEL}; color: {DIM}; border: none; padding: 3px; }}
+QTableWidget {{ gridline-color: {GRID}; }}
+QSplitter::handle {{ background: {BG}; }}
+"""
+
+
+DEVICE_ID = "LDS007"
+
+
+def probe_port(port, baud=115200, timeout=2.5):
+    """Fragt einen COM-Port mit #ID? ab. Gibt die Kennung zurueck (z. B. 'LDS007') oder None.
+    Viele ESP32-Boards starten beim Oeffnen des Ports neu, deshalb wird mehrfach gefragt."""
+    if serial is None:
+        return None
+    try:
+        s = serial.Serial()
+        s.port, s.baudrate, s.timeout = port, baud, 0.1
+        s.dtr = False
+        s.rts = False
+        s.open()
+    except Exception:  # noqa: BLE001
+        return None
+    found = None
+    try:
+        buf = b""
+        t_end = time.time() + timeout
+        next_ask = 0.0
+        while time.time() < t_end and not found:
+            if time.time() >= next_ask:
+                s.write(b"#ID?\n")
+                next_ask = time.time() + 0.4
+            buf = (buf + s.read(512))[-4096:]
+            for key in (b"#ID:", b"#READY:", b"#PONG:"):
+                i = buf.rfind(key)
+                if i >= 0:
+                    end = buf.find(b"\r", i)
+                    if end < 0:
+                        end = buf.find(b"\n", i)
+                    if end > 0:
+                        found = buf[i + len(key):end].split(b",")[0].decode(errors="replace").strip()
+                        break
+    finally:
+        s.close()
+    return found
+
+
+# ----------------------------------------------------------------------------
+# Datenquellen
+# ----------------------------------------------------------------------------
+class SerialSource:
+    def __init__(self, port, baud, stopbits):
+        self.ser = serial.Serial(port, baud, timeout=0, stopbits=stopbits)
+
+    def read(self):
+        n = self.ser.in_waiting
+        return self.ser.read(n) if n else b""
+
+    def write(self, b):
+        self.ser.write(b)
+
+    def close(self):
+        self.ser.close()
+
+
+class DemoSource:
+    """Simuliertes Gerät. Läuft wie der echte LDS-007 erst nach startlds$."""
+
+    def __init__(self):
+        self.dev = DemoLidar()
+        self.running = False
+
+    def read(self):
+        data = self.dev.read()  # Zeit läuft weiter, auch wenn gestoppt
+        return data if self.running else b""
+
+    def write(self, b):
+        if b"startlds$" in b:
+            self.running = True
+        elif b"stoplds$" in b:
+            self.running = False
+
+    def close(self):
+        pass
+
+
+# ----------------------------------------------------------------------------
+# Kleine Widgets
+# ----------------------------------------------------------------------------
+class Tile(QtWidgets.QFrame):
+    def __init__(self, title, unit="", hint=""):
+        super().__init__()
+        self.setObjectName("panel")
+        lay = QtWidgets.QVBoxLayout(self)
+        lay.setContentsMargins(12, 8, 12, 8)
+        lay.setSpacing(0)
+        t = QtWidgets.QLabel(title.upper())
+        t.setObjectName("title")
+        self.v = QtWidgets.QLabel("–")
+        self.v.setObjectName("value")
+        u = QtWidgets.QLabel(unit)
+        u.setObjectName("unit")
+        lay.addWidget(t)
+        lay.addWidget(self.v)
+        lay.addWidget(u)
+        if hint:
+            self.setToolTip(hint)
+
+    def set(self, text, color=None):
+        self.v.setText(text)
+        self.v.setStyleSheet(f"color: {color};" if color else "")
+
+
+def panel(title, widget):
+    f = QtWidgets.QFrame()
+    f.setObjectName("panel")
+    lay = QtWidgets.QVBoxLayout(f)
+    lay.setContentsMargins(10, 8, 10, 10)
+    h = QtWidgets.QLabel(title.upper())
+    h.setObjectName("h")
+    lay.addWidget(h)
+    lay.addWidget(widget)
+    return f
+
+
+# ----------------------------------------------------------------------------
+# Radar-Ansicht
+# ----------------------------------------------------------------------------
+class Radar(pg.PlotWidget):
+    TRAIL = 18          # Linien im Nachleucht-Faecher des Strahls
+    TRAIL_DEG = 40
+
+    def __init__(self):
+        super().__init__(background=BG)
+        self.setAspectLocked(True)
+        self.hideAxis("bottom")
+        self.hideAxis("left")
+        self.setMenuEnabled(False)
+        self.max_r = 4000
+        self.static = []
+        # Strahl + Faecher
+        self.trail = []
+        for i in range(self.TRAIL):
+            a = int(45 * (1 - i / self.TRAIL) ** 2)
+            c = pg.PlotCurveItem(pen=pg.mkPen(QtGui.QColor(40, 224, 176, a), width=2))
+            self.addItem(c)
+            self.trail.append(c)
+        self.beam = pg.PlotCurveItem(pen=pg.mkPen(QtGui.QColor(120, 255, 210, 140), width=1.5))
+        self.addItem(self.beam)
+        # Punkte
+        self.glow = pg.ScatterPlotItem(size=11, pen=None, pxMode=True)
+        self.pts = pg.ScatterPlotItem(size=4, pen=None, pxMode=True)
+        self.weak = pg.ScatterPlotItem(size=7, brush=None, pxMode=True, symbol="o")
+        self.inv = pg.ScatterPlotItem(size=7, pen=pg.mkPen(ERR, width=1.5), brush=None,
+                                      pxMode=True, symbol="x")
+        for it in (self.glow, self.pts, self.weak, self.inv):
+            self.addItem(it)
+        self.addItem(pg.ScatterPlotItem([0], [0], size=14, symbol="t1",
+                                        brush=pg.mkBrush(ACCENT), pen=None))
+        self.set_range(4000)
+
+    def set_range(self, max_r):
+        self.max_r = max_r
+        for it in self.static:
+            self.removeItem(it)
+        self.static = []
+        step = 500 if max_r <= 3000 else 1000
+        t = np.linspace(0, 2 * np.pi, 180)
+        for r in range(step, max_r + 1, step):
+            c = pg.PlotCurveItem(r * np.cos(t), r * np.sin(t),
+                                 pen=pg.mkPen(GRID, width=1))
+            lbl = pg.TextItem(f"{r / 1000:g} m", color=DIM, anchor=(0, 1))
+            lbl.setPos(r * math.cos(math.radians(80)), r * math.sin(math.radians(80)))
+            self.static += [c, lbl]
+        for deg in range(0, 360, 30):
+            a = math.radians(deg)
+            ln = pg.PlotCurveItem([0, max_r * math.cos(a)], [0, max_r * math.sin(a)],
+                                  pen=pg.mkPen(GRID, width=1, style=QtCore.Qt.DotLine))
+            lbl = pg.TextItem(f"{deg}°", color=DIM, anchor=(0.5, 0.5))
+            lbl.setPos(max_r * 1.07 * math.cos(a), max_r * 1.07 * math.sin(a))
+            self.static += [ln, lbl]
+        for it in self.static:
+            it.setZValue(-10)
+            self.addItem(it)
+        m = max_r * 1.15
+        self.setRange(xRange=(-m, m), yRange=(-m, m), padding=0)
+
+    def show_beam(self, on):
+        self.beam.setVisible(on)
+        for c in self.trail:
+            c.setVisible(on)
+
+    def set_beam(self, deg):
+        r = self.max_r
+        a = math.radians(deg)
+        self.beam.setData([0, r * math.cos(a)], [0, r * math.sin(a)])
+        for i, c in enumerate(self.trail):
+            b = math.radians(deg - i * self.TRAIL_DEG / self.TRAIL)
+            c.setData([0, r * math.cos(b)], [0, r * math.sin(b)])
+
+
+# ----------------------------------------------------------------------------
+# Hauptfenster
+# ----------------------------------------------------------------------------
+class MainWindow(QtWidgets.QMainWindow):
+    def __init__(self, demo=True):
+        super().__init__()
+        self.setWindowTitle("LidarScanner · LDS-007")
+        self.resize(1500, 900)
+        self.src = None
+        self.parser = LdsParser()
+        self.reset_data()
+
+        # ---------- Bedienleiste ----------
+        self.mode = QtWidgets.QComboBox()
+        self.mode.addItems(["Demo-Gerät", "Seriell (USB-UART)"])
+        self.mode.setCurrentIndex(0 if demo else 1)
+        self.port = QtWidgets.QComboBox()
+        self.port.setMinimumWidth(110)
+        refresh = QtWidgets.QPushButton("⟳")
+        refresh.setToolTip("Ports neu suchen")
+        self.find_btn = QtWidgets.QPushButton("LDS007 suchen")
+        self.find_btn.setToolTip("Alle COM-Ports mit #ID? abfragen und den LDS007-ESP32 auswählen")
+        self.baud = QtWidgets.QComboBox()
+        self.baud.addItems(["115200", "230400", "153600", "128000", "57600"])
+        self.fmt = QtWidgets.QComboBox()
+        self.fmt.addItems(["8N1", "8N2"])
+        self.conn = QtWidgets.QPushButton("Verbinden")
+        self.conn.setObjectName("primary")
+        self.cmd = QtWidgets.QLineEdit("#ID?")
+        self.cmd.setMaximumWidth(120)
+        self.cmd.setMinimumWidth(90)
+        b_send = QtWidgets.QPushButton("Senden")
+        self.cmd.setToolTip("Freies Kommando, z. B. #ID?, #INFO?, #PING")
+        self.run_btn = QtWidgets.QPushButton("▶ Start")
+        self.run_btn.setObjectName("run")
+        self.run_btn.setToolTip("Lidar starten (sendet startlds$)")
+        self.stop_btn = QtWidgets.QPushButton("■ Stop")
+        self.stop_btn.setObjectName("halt")
+        self.stop_btn.setToolTip("Lidar stoppen (sendet stoplds$)")
+        self.run_btn.setEnabled(False)
+        self.stop_btn.setEnabled(False)
+        self.color_by = QtWidgets.QComboBox()
+        self.color_by.addItems(["Farbe: Entfernung", "Farbe: Intensität"])
+        self.persist = QtWidgets.QDoubleSpinBox()
+        self.persist.setRange(0.2, 10)
+        self.persist.setValue(1.5)
+        self.persist.setSuffix(" s")
+        self.persist.setToolTip("Nachleuchtdauer der Punkte")
+        self.rng = QtWidgets.QSpinBox()
+        self.rng.setRange(1000, 12000)
+        self.rng.setSingleStep(1000)
+        self.rng.setValue(4000)
+        self.rng.setSuffix(" mm")
+        self.cs = QtWidgets.QCheckBox("Prüfsumme")
+        self.cs.setChecked(True)
+        self.show_inv = QtWidgets.QCheckBox("Ungültige")
+        self.show_inv.setChecked(True)
+        self.pause = QtWidgets.QCheckBox("Einfrieren")
+        self.beam_chk = QtWidgets.QCheckBox("Strahl")
+        self.beam_chk.setChecked(True)
+        self.beam_chk.setToolTip("Animierten Scan-Strahl ein- oder ausblenden")
+        self.beam_slider = QtWidgets.QSlider(QtCore.Qt.Horizontal)
+        self.beam_slider.setRange(10, 100)        # Zehntelsekunden: 1,0 .. 10,0 s
+        self.beam_slider.setValue(40)
+        self.beam_slider.setFixedWidth(110)
+        self.beam_slider.setToolTip("Dauer einer Strahl-Umdrehung (nur Anzeige, "
+                                    "der Lidar dreht unverändert schnell)")
+        self.beam_lbl = QtWidgets.QLabel("4,0 s/U")
+        self.beam_lbl.setMinimumWidth(52)
+        b_csv = QtWidgets.QPushButton("CSV")
+        b_csv.setToolTip("Aktuellen Scan speichern")
+
+        bar = QtWidgets.QHBoxLayout()
+        for w in (self.mode, self.port, refresh, self.find_btn, self.baud, self.fmt, self.conn,
+                  self.run_btn, self.stop_btn,
+                  self._sep(), self.cmd, b_send, self._sep(),
+                  self.color_by, self.persist, self.rng, self.cs, self.show_inv,
+                  self.pause, self._sep(), self.beam_chk, self.beam_slider,
+                  self.beam_lbl, b_csv):
+            bar.addWidget(w)
+        bar.addStretch()
+
+        # ---------- Radar ----------
+        self.radar = Radar()
+        self.hud = QtWidgets.QLabel(self.radar)
+        self.hud.setStyleSheet(f"background: transparent; color: {ACCENT};"
+                               "font-family: Consolas, monospace; font-size: 10pt;")
+        self.hud.move(16, 12)
+        self.badge = QtWidgets.QLabel("LDS-007 · Format am 18.12. bestätigt", self.radar)
+        self.badge.setStyleSheet(f"background: rgba(40,224,176,25); color: {ACCENT};"
+                                 "border: 1px solid rgba(40,224,176,90); border-radius: 8px; padding: 3px 8px;")
+        self.badge.adjustSize()
+
+        # ---------- Kacheln ----------
+        self.t_rpm = Tile("Drehzahl (Header)", "U/min · Rohwert/112,7 (gemessen)",
+                          "Aus Byte 2..3 jedes Frames. Teiler 112,7 am LDS-007 gemessen.")
+        self.t_rps = Tile("Scan-Frequenz", "Hz · gemessen", "Gemessen aus den Umläufen des Winkelindex")
+        self.t_raw = Tile("Drehzahl-Rohwert", "Byte 2..3", "LDS-007: ~30200 im Dauerbetrieb")
+        self.t_fps = Tile("Pakete", "pro Sekunde")
+        self.t_pps = Tile("Punkte", "pro Sekunde")
+        self.t_valid = Tile("Gültig", "% des letzten Umlaufs")
+        self.t_inv = Tile("Ungültig", "Bit 15 · vermutet")
+        self.t_weak = Tile("Signal schwach", "Bit 14 · vermutet")
+        self.t_cs = Tile("Prüfsummenfehler", "gesamt")
+        self.t_spd = Tile("Zusatzframes", "Index FB/FC")
+        self.t_sync = Tile("Sync-Pakete", "5A A5 (Hochlauf)")
+        self.t_bps = Tile("Datenrate", "Byte/s")
+        tiles = QtWidgets.QGridLayout()
+        tiles.setSpacing(8)
+        for i, t in enumerate((self.t_rpm, self.t_rps, self.t_raw, self.t_fps,
+                               self.t_pps, self.t_valid, self.t_inv, self.t_weak,
+                               self.t_cs, self.t_spd, self.t_sync, self.t_bps)):
+            tiles.addWidget(t, i // 4, i % 4)
+        tiles_w = QtWidgets.QWidget()
+        tiles_w.setLayout(tiles)
+
+        # ---------- Drehzahlverlauf ----------
+        self.rpm_plot = pg.PlotWidget(background=PANEL)
+        self.rpm_plot.setMinimumHeight(140)
+        self.rpm_plot.showGrid(x=False, y=True, alpha=0.15)
+        self.rpm_plot.setLabel("left", "U/min")
+        self.rpm_plot.setLabel("bottom", "s")
+        self.rpm_plot.addLegend(offset=(-10, 5), labelTextColor=DIM)
+        self.c_rpm = self.rpm_plot.plot(pen=pg.mkPen(ACCENT, width=2), name="Header ÷112,7")
+        self.c_meas = self.rpm_plot.plot(pen=pg.mkPen(WARN, width=1.5, style=QtCore.Qt.DashLine),
+                                         name="gemessen")
+
+        # ---------- Profil (Distanz + Intensitaet ueber Winkel) ----------
+        self.prof = pg.PlotWidget(background=PANEL)
+        self.prof.setMinimumHeight(150)
+        self.prof.setLabel("bottom", "Winkel", units="°")
+        self.prof.setLabel("left", "Distanz [mm]")
+        self.prof.setXRange(0, 360, padding=0)
+        self.prof.getAxis("left").enableAutoSIPrefix(False)
+        self.c_dist = self.prof.plot(pen=pg.mkPen(ACCENT, width=1.5), connect="finite")
+        self.int_vb = pg.ViewBox()
+        self.prof.showAxis("right")
+        self.prof.scene().addItem(self.int_vb)
+        self.prof.getAxis("right").linkToView(self.int_vb)
+        self.prof.getAxis("right").setLabel("Intensität")
+        self.int_vb.setXLink(self.prof)
+        self.bars = pg.BarGraphItem(x=np.arange(360), height=np.zeros(360), width=1,
+                                    brush=pg.mkBrush(90, 140, 255, 90), pen=None)
+        self.int_vb.addItem(self.bars)
+        self.prof.getViewBox().sigResized.connect(
+            lambda: self.int_vb.setGeometry(self.prof.getViewBox().sceneBoundingRect()))
+
+        # ---------- Letzter Frame ----------
+        self.table = QtWidgets.QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(["Feld", "Bytes", "Rohwert", "Bedeutung"])
+        self.table.verticalHeader().setVisible(False)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+        self.table.setMinimumHeight(230)
+
+        self.hex = QtWidgets.QPlainTextEdit()
+        self.hex.setReadOnly(True)
+        self.hex.setMaximumBlockCount(200)
+
+        # ---------- Layout ----------
+        right = QtWidgets.QVBoxLayout()
+        right.setSpacing(8)
+        right.addWidget(tiles_w)
+        right.addWidget(panel("Drehzahlverlauf", self.rpm_plot), 2)
+        right.addWidget(panel("Profil: Distanz und Intensität je Winkel", self.prof), 2)
+        lower = QtWidgets.QHBoxLayout()
+        lower.addWidget(panel("Letzter Frame dekodiert", self.table), 3)
+        lower.addWidget(panel("Rohdaten (Hex)", self.hex), 2)
+        right.addLayout(lower, 3)
+        right_w = QtWidgets.QWidget()
+        right_w.setLayout(right)
+
+        split = QtWidgets.QSplitter()
+        split.addWidget(self.radar)
+        split.addWidget(right_w)
+        split.setSizes([800, 700])
+
+        self.status = QtWidgets.QLabel("Bereit")
+        self.status.setStyleSheet(f"color: {DIM};")
+        root = QtWidgets.QWidget()
+        rl = QtWidgets.QVBoxLayout(root)
+        rl.addLayout(bar)
+        rl.addWidget(split, 1)
+        rl.addWidget(self.status)
+        self.setCentralWidget(root)
+        self.setStyleSheet(STYLE)
+
+        # ---------- Signale ----------
+        refresh.clicked.connect(self.refresh_ports)
+        self.find_btn.clicked.connect(self.find_device)
+        self.conn.clicked.connect(self.toggle)
+        b_send.clicked.connect(lambda: self.send(self.cmd.text().encode()))
+        self.run_btn.clicked.connect(self.start_lidar)
+        self.stop_btn.clicked.connect(self.stop_lidar)
+        self.cs.toggled.connect(lambda v: setattr(self.parser, "check_checksum", v))
+        self.rng.valueChanged.connect(self.radar.set_range)
+        self.mode.currentIndexChanged.connect(self._mode_changed)
+        b_csv.clicked.connect(self.save_csv)
+        self.beam_chk.toggled.connect(self._beam_toggled)
+        self.beam_slider.valueChanged.connect(
+            lambda v: self.beam_lbl.setText(f"{v / 10:.1f} s/U".replace(".", ",")))
+
+        self.io_timer = QtCore.QTimer(self)
+        self.io_timer.timeout.connect(self.poll)
+        self.io_timer.start(10)
+        self.anim = QtCore.QTimer(self)
+        self.anim.timeout.connect(self.animate)
+        self.anim.start(33)    # ~30 fps
+        self.stat_timer = QtCore.QTimer(self)
+        self.stat_timer.timeout.connect(self.update_stats)
+        self.stat_timer.start(250)
+
+        self.refresh_ports()
+        self._mode_changed()
+        if demo:
+            self.toggle()
+            self.start_lidar()
+
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _sep():
+        s = QtWidgets.QFrame()
+        s.setFrameShape(QtWidgets.QFrame.VLine)
+        s.setStyleSheet(f"color: {GRID};")
+        return s
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        QtCore.QTimer.singleShot(0, self._place_badge)
+
+    def _place_badge(self):
+        self.badge.move(14, 38)
+
+    LIVE_TIMEOUT = 0.6  # s ohne gültige Frames = Lidar steht
+
+    def _live(self):
+        return self.src is not None and (time.time() - getattr(self, "last_rx_t", 0.0)) < self.LIVE_TIMEOUT
+
+    def reset_data(self):
+        self.last_rx_t = 0.0
+        self.dist = np.full(360, np.nan)
+        self.inten = np.zeros(360)
+        self.stamp = np.zeros(360)
+        self.inv_mask = np.zeros(360, bool)
+        self.weak_mask = np.zeros(360, bool)
+        self.t_start = time.time()
+        self.rpm_hist = deque(maxlen=600)
+        self.meas_hist = deque(maxlen=600)
+        self.rev_times = deque(maxlen=10)
+        self.last_idx = None
+        self.vis_deg = 0.0
+        self.vis_t = time.time()
+        self.last_frame = None
+        self.cnt = dict(frames=0, points=0, bytes=0)
+        self.cnt_prev = dict(frames=0, points=0, bytes=0, t=time.time())
+        self.rates = dict(frames=0, points=0, bytes=0)
+
+    def _beam_toggled(self, on):
+        self._beam_vis = None
+        self.radar.show_beam(on and self._scan_hz() > 0)
+        self.beam_slider.setEnabled(on)
+
+    def _mode_changed(self):
+        serial_mode = self.mode.currentIndex() == 1
+        for w in (self.port, self.baud, self.fmt):
+            w.setEnabled(serial_mode)
+        self.find_btn.setEnabled(True)
+
+    def refresh_ports(self):
+        self.port.clear()
+        if serial is None:
+            self.port.addItem("pyserial fehlt")
+            return
+        for p in serial.tools.list_ports.comports():
+            self.port.addItem(p.device, p.device)
+            self.port.setItemData(self.port.count() - 1, p.description,
+                                  QtCore.Qt.ToolTipRole)
+
+    def find_device(self):
+        if serial is None:
+            self.status.setText("pyserial ist nicht installiert")
+            return
+        if self.src and self.mode.currentIndex() == 1:
+            self.toggle()
+        self.refresh_ports()
+        baud = int(self.baud.currentText())
+        hit = None
+        for i in range(self.port.count()):
+            port = self.port.itemData(i) or self.port.itemText(i)
+            self.status.setText(f"Frage {port} ab …")
+            QtWidgets.QApplication.processEvents()
+            ident = probe_port(port, baud)
+            if ident:
+                self.port.setItemText(i, f"{port} · {ident}")
+                if ident.upper() == DEVICE_ID and hit is None:
+                    hit = i
+        if hit is not None:
+            self.port.setCurrentIndex(hit)
+            self.mode.setCurrentIndex(1)
+            self.status.setText(f"{DEVICE_ID} gefunden an {self.port.itemData(hit)}. „Verbinden“ klicken.")
+        else:
+            self.status.setText(f"Kein {DEVICE_ID} gefunden. Firmware geflasht und Baudrate richtig?")
+
+    def start_lidar(self):
+        if not self.src:
+            return
+        self.send(b"startlds$")
+        self._set_running(True)
+        self.status.setText("Lidar gestartet. Der Motor läuft in etwa 2 s hoch.")
+
+    def stop_lidar(self):
+        if not self.src:
+            return
+        self.send(b"stoplds$")
+        self._set_running(False)
+        self.status.setText("Lidar gestoppt.")
+
+    def _set_running(self, on):
+        self.running = on
+        for btn, act in ((self.run_btn, on), (self.stop_btn, not on and self.src is not None)):
+            btn.setProperty("active", "true" if act else "false")
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+
+    def toggle(self):
+        if self.src:
+            if getattr(self, "running", False):
+                self.send(b"stoplds$")  # Motor beim Trennen anhalten
+            self.src.close()
+            self.src = None
+            self._set_connected(False)
+            self.status.setText("Getrennt")
+            return
+        self.parser = LdsParser(self.cs.isChecked())
+        self.reset_data()
+        try:
+            if self.mode.currentIndex() == 0:
+                self.src = DemoSource()
+                self.status.setText("Demo-Gerät verbunden. Mit ▶ Start loslegen (simulierter Raum, Person, Glasfront, Schrank).")
+            else:
+                if serial is None:
+                    raise RuntimeError("pyserial ist nicht installiert")
+                port = self.port.currentData() or self.port.currentText()
+                if not port:
+                    raise RuntimeError("Kein Port gewählt")
+                sb = 2 if self.fmt.currentText() == "8N2" else 1
+                self.src = SerialSource(port, int(self.baud.currentText()), sb)
+                self.status.setText(f"Verbunden mit {port}. Mit ▶ Start den Lidar starten.")
+        except Exception as e:  # noqa: BLE001
+            self.status.setText(f"Fehler: {e}")
+            self.src = None
+            return
+        self._set_connected(True)
+
+    def _set_connected(self, on):
+        self.conn.setText("Trennen" if on else "Verbinden")
+        self.conn.setProperty("connected", "true" if on else "false")
+        self.conn.style().unpolish(self.conn)
+        self.conn.style().polish(self.conn)
+        self.mode.setEnabled(not on)
+        self.run_btn.setEnabled(on)
+        self.stop_btn.setEnabled(on)
+        self._set_running(False)
+
+    def send(self, b):
+        if self.src:
+            self.src.write(b)
+            self.hex.appendPlainText(f">> {b.decode(errors='replace')}")
+
+    # ------------------------------------------------------------------
+    def poll(self):
+        if not self.src:
+            return
+        try:
+            data = self.src.read()
+        except Exception as e:  # noqa: BLE001
+            self.status.setText(f"Lesefehler: {e}")
+            self.toggle()
+            return
+        if not data:
+            return
+        self.cnt["bytes"] += len(data)
+        if self.hex.isVisible() and not self.pause.isChecked():
+            self.hex.appendPlainText(data[:44].hex(" ").upper())
+        now = time.time()
+        for f in self.parser.feed(data):
+            self.cnt["frames"] += 1
+            self.last_rx_t = now
+            if self.last_idx is not None and f.index < self.last_idx:
+                self.rev_times.append(now)
+            self.last_idx = f.index
+            self.last_frame = f
+            self.rpm_hist.append((now - self.t_start, f.rpm))
+            if self.pause.isChecked():
+                continue
+            for p in f.points:
+                self.cnt["points"] += 1
+                a = p.angle
+                self.stamp[a] = now
+                self.inv_mask[a] = p.invalid or p.dist == 0
+                self.weak_mask[a] = p.weak
+                self.dist[a] = np.nan if self.inv_mask[a] else p.dist
+                self.inten[a] = p.intensity
+
+    def _scan_hz(self):
+        if not self._live() or len(self.rev_times) < 2:
+            return 0.0
+        span = self.rev_times[-1] - self.rev_times[0]
+        return (len(self.rev_times) - 1) / span if span > 0 else 0.0
+
+    def animate(self):
+        now = time.time()
+        hz = self._scan_hz()
+        # Strahl: eigene, ruhige Anzeigegeschwindigkeit (unabhaengig von der echten Drehzahl)
+        dt = now - self.vis_t
+        self.vis_t = now
+        live = hz > 0
+        if self.beam_chk.isChecked() and live != getattr(self, "_beam_vis", None):
+            self.radar.show_beam(live)  # Strahl nur zeigen, solange Daten kommen
+            self._beam_vis = live
+        if live and self.beam_chk.isChecked():
+            period = self.beam_slider.value() / 10.0
+            self.vis_deg = (self.vis_deg + dt * 360.0 / period) % 360
+            self.radar.set_beam(self.vis_deg)
+        if self.pause.isChecked():
+            age = np.zeros(360)
+        else:
+            age = now - self.stamp
+        persist = self.persist.value()
+        alpha = np.clip(1 - age / persist, 0, 1)
+        ang = np.radians(np.arange(360))
+        valid = ~np.isnan(self.dist) & (alpha > 0.02)
+        d = self.dist[valid]
+        x, y = d * np.cos(ang[valid]), d * np.sin(ang[valid])
+        if self.color_by.currentIndex() == 0:
+            v = np.clip(d / self.radar.max_r, 0, 1)
+        else:
+            iv = self.inten[valid]
+            v = 1 - np.clip(iv / max(np.percentile(iv, 95) if len(iv) else 1, 1), 0, 1)
+        cols = CMAP.map(v, mode="byte") if len(v) else np.zeros((0, 4), np.uint8)
+        a = alpha[valid]
+        br = [QtGui.QColor(int(c[0]), int(c[1]), int(c[2]), int(255 * k)) for c, k in zip(cols, a)]
+        gl = [QtGui.QColor(int(c[0]), int(c[1]), int(c[2]), int(60 * k)) for c, k in zip(cols, a)]
+        self.radar.pts.setData(x, y, brush=br)
+        self.radar.glow.setData(x, y, brush=gl)
+        wm = valid & self.weak_mask
+        self.radar.weak.setData(self.dist[wm] * np.cos(ang[wm]), self.dist[wm] * np.sin(ang[wm]),
+                          pen=pg.mkPen(WARN, width=1))
+        if self.show_inv.isChecked():
+            im = self.inv_mask & (alpha > 0.02)
+            r = self.radar.max_r * 0.97
+            self.radar.inv.setData(r * np.cos(ang[im]), r * np.sin(ang[im]))
+        else:
+            self.radar.inv.setData([], [])
+
+    def update_stats(self):
+        now = time.time()
+        dt = now - self.cnt_prev["t"]
+        for k in ("frames", "points", "bytes"):
+            self.rates[k] = (self.cnt[k] - self.cnt_prev[k]) / dt if dt > 0 else 0
+            self.cnt_prev[k] = self.cnt[k]
+        self.cnt_prev["t"] = now
+        p = self.parser
+        hz = self._scan_hz()
+        f = self.last_frame
+        if not self._live():
+            f = None
+            if self.src and self.rev_times:
+                self.rev_times.clear()
+        self.t_rpm.set(f"{f.rpm:.0f}" if f else ("0" if self.src else "–"), ACCENT if f else DIM)
+        self.t_rps.set(f"{hz:.2f}", None)
+        self.t_raw.set(f"{f.speed_raw}" if f else "–")
+        self.t_fps.set(f"{self.rates['frames']:.0f}")
+        self.t_pps.set(f"{self.rates['points']:.0f}")
+        recent = (now - self.stamp) < max(1.5 / hz, 0.3) if hz > 0 else np.zeros(360, bool)
+        n = recent.sum()
+        if n:
+            good = (recent & ~self.inv_mask).sum()
+            pct = 100 * good / n
+            self.t_valid.set(f"{pct:.0f} %", ACCENT if pct > 90 else WARN)
+            self.t_inv.set(f"{(recent & self.inv_mask).sum()}", ERR if (recent & self.inv_mask).any() else None)
+            self.t_weak.set(f"{(recent & self.weak_mask).sum()}", WARN if (recent & self.weak_mask).any() else None)
+        self.t_cs.set(f"{p.frames_bad}", ERR if p.frames_bad else None)
+        self.t_spd.set(f"{p.aux_frames + p.speed_err}")
+        self.t_sync.set(f"{p.sync_packets}")
+        self.t_bps.set(f"{self.rates['bytes']:.0f}")
+        if hz > 0:
+            self.meas_hist.append((now - self.t_start, hz * 60))
+        if self.rpm_hist:
+            h = np.array(self.rpm_hist)
+            self.c_rpm.setData(h[:, 0], h[:, 1])
+        if self.meas_hist:
+            m = np.array(self.meas_hist)
+            self.c_meas.setData(m[:, 0], m[:, 1])
+        # Profil
+        self.c_dist.setData(np.arange(360), self.dist)
+        self.bars.setOpts(height=self.inten)
+        self.int_vb.setYRange(0, max(self.inten.max(), 1) * 1.1)
+        # Tabelle
+        if f:
+            self.fill_table(f)
+        self.hud.setText(
+            f"◉ {'DEMO' if self.mode.currentIndex() == 0 else 'SERIELL'}   "
+            f"{(f.rpm if f else 0):.0f} U/min   {hz:.1f} Hz   "
+            f"{int((~np.isnan(self.dist) & ((now - self.stamp) < self.persist.value())).sum())} Punkte")
+        self.hud.adjustSize()
+        self._place_badge()
+        self.status.setText(
+            f"Bytes gesamt {p.bytes_total}   übersprungen {p.bytes_skipped}   "
+            f"Frames ok {p.frames_ok}")
+
+    def fill_table(self, f):
+        raw = f.raw
+        rows = [
+            ("Start", "0", f"0x{raw[0]:02X}", "Frame-Beginn"),
+            ("Index", "1", f"0x{raw[1]:02X}", f"Winkel {f.start_angle}°..{f.start_angle + 3}°"),
+            ("Drehzahl", "2–3", f"{f.speed_raw}", f"{f.rpm:.1f} U/min (÷112,7)"),
+        ]
+        for i, pt in enumerate(f.points):
+            o = 4 + i * 4
+            flags = []
+            if pt.invalid:
+                flags.append("UNGÜLTIG")
+            if pt.weak:
+                flags.append("schwach")
+            rows.append((f"P{i} Distanz", f"{o}–{o + 1}", f"0x{pt.raw_dist:04X}",
+                         f"{pt.angle}°: {pt.dist} mm {' '.join(flags)}"))
+            rows.append((f"P{i} Intensität", f"{o + 2}–{o + 3}", f"{pt.intensity}", ""))
+        rows.append(("Prüfsumme", "20–21", f"0x{f.checksum:04X}",
+                     "ok" if f.checksum_ok else "FALSCH"))
+        self.table.setRowCount(len(rows))
+        for r, row in enumerate(rows):
+            for c, val in enumerate(row):
+                it = QtWidgets.QTableWidgetItem(val)
+                if "UNGÜLTIG" in val or val == "FALSCH":
+                    it.setForeground(QtGui.QColor(ERR))
+                elif "schwach" in val:
+                    it.setForeground(QtGui.QColor(WARN))
+                self.table.setItem(r, c, it)
+        self.table.resizeColumnsToContents()
+
+    def save_csv(self):
+        fn, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Scan speichern", "scan.csv",
+                                                      "CSV (*.csv)")
+        if not fn:
+            return
+        with open(fn, "w", encoding="utf-8") as fh:
+            fh.write("winkel_grad;distanz_mm;intensitaet;ungueltig;schwach;x_mm;y_mm\n")
+            for a in range(360):
+                d = self.dist[a]
+                dd = 0 if np.isnan(d) else int(d)
+                r = math.radians(a)
+                fh.write(f"{a};{dd};{int(self.inten[a])};{int(self.inv_mask[a])};"
+                         f"{int(self.weak_mask[a])};{dd * math.cos(r):.0f};{dd * math.sin(r):.0f}\n")
+        self.status.setText(f"Gespeichert: {fn}")
+
+    def closeEvent(self, ev):
+        if self.src:
+            if getattr(self, "running", False):
+                try:
+                    self.src.write(b"stoplds$")
+                except Exception:  # noqa: BLE001
+                    pass
+            self.src.close()
+        ev.accept()
+
+
+def main():
+    ap = argparse.ArgumentParser(description="LidarScanner GUI")
+    ap.add_argument("--serial", action="store_true", help="echte Hardware statt Demo-Gerät")
+    args = ap.parse_args()
+    pg.setConfigOptions(antialias=True)
+    app = QtWidgets.QApplication(sys.argv)
+    w = MainWindow(demo=not args.serial)
+    w.show()
+    sys.exit(app.exec_())
+
+
+if __name__ == "__main__":
+    main()

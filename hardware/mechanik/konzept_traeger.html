@@ -1,0 +1,108 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>LidarScanner – Konzept Trägerplatte</title>
+<style>
+body{font-family:Segoe UI,Arial,sans-serif;background:#0f1419;color:#d5dee6;margin:0;padding:24px 32px;max-width:1150px}
+h1{font-size:22px;margin:0 0 4px} h2{font-size:15px;color:#28e0b0;letter-spacing:1px;text-transform:uppercase;margin:28px 0 8px}
+.sub{color:#7f93a1;margin-bottom:16px} .card{background:#151c23;border:1px solid #23313b;border-radius:12px;padding:14px}
+svg{width:100%;height:auto} .plate{fill:#1d3550;stroke:#4a90d9;stroke-width:2} .foot{fill:none;stroke:#4a90d9;stroke-dasharray:3 3}
+.esp{fill:#123d2c;stroke:#2bbf7f;stroke-width:2} .mod{fill:#a9b4bd;stroke:#6c7a85} .jack{fill:#222;stroke:#666}
+.boss{fill:#3b6fa8;stroke:#9cc7f0} .ins{fill:#d9a400;stroke:#8a6a00} .ring{fill:none;stroke:#e0a030;stroke-width:21.6;stroke-opacity:.35}
+.arm{stroke:#e0a030;stroke-width:18.0;stroke-opacity:.35;stroke-linecap:round} .lidar{fill:rgba(40,40,46,.55);stroke:#c8d0d8;stroke-width:2}
+.motor{fill:rgba(170,170,175,.5);stroke:#ddd} .hole{fill:#0f1419;stroke:#e0a030;stroke-dasharray:4 3} .post{fill:#e0a030;stroke:#ffd37a}
+.oring{fill:#111;stroke:#ff5c6c;stroke-width:2} .dim{stroke:#7f93a1;stroke-width:1;marker-start:url(#a);marker-end:url(#a)} .dimt{fill:#9fb0bc;font-size:12px}
+.lbl{fill:#fff;font-size:14px;font-weight:600} .sm{fill:#b9c6cf;font-size:11px}
+table{border-collapse:collapse;width:100%} td,th{border-bottom:1px solid #23313b;padding:6px 8px;text-align:left;font-size:14px} th{color:#7f93a1;font-weight:500}
+.warn{color:#ffb347} .ok{color:#28e0b0} .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.legend span{display:inline-block;margin-right:14px;font-size:13px} .sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+</style></head><body>
+<h1>LidarScanner – Konzept Trägerplatte</h1>
+<div class="sub">ESP32-Trägerboard + LDS-007 · 3D-Druck · M3-Gewindeeinsätze · O-Ring-gedämpfte Lidar-Lagerung · Stand 19.12.2026</div>
+
+<h2>Draufsicht</h2>
+<div class="card"><svg viewBox="0 0 860 500"><defs><marker id="a" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,5 L10,0 L10,10z" fill="#7f93a1"/></marker></defs>
+<rect x="78.0" y="71.0" width="684.0" height="378.0" rx="21.6" class="plate"/>
+<circle cx="110.39999999999998" cy="416.6" r="18.0" class="foot"/>
+<circle cx="110.39999999999998" cy="103.4" r="18.0" class="foot"/>
+<circle cx="729.6" cy="416.6" r="18.0" class="foot"/>
+<circle cx="729.6" cy="103.4" r="18.0" class="foot"/>
+<rect x="114.0" y="155.6" width="237.6" height="208.8" rx="6" class="esp"/>
+<rect x="189.6" y="180.8" width="86.4" height="172.8" rx="3" class="mod"/>
+<text x="232.79999999999998" y="263.6" class="lbl" text-anchor="middle">ESP32 DevKit</text>
+<text x="232.8" y="400" class="sm" text-anchor="middle">Trägerboard 66 × 58 (messen)</text>
+<rect x="103.19999999999999" y="310.4" width="43.2" height="32.4" class="jack"/>
+<text x="98" y="331" class="sm" text-anchor="end">DC</text>
+<circle cx="128.39999999999998" cy="350.0" r="16.2" class="boss"/><circle cx="128.39999999999998" cy="350.0" r="7.2" class="ins"/>
+<circle cx="128.39999999999998" cy="170.0" r="16.2" class="boss"/><circle cx="128.39999999999998" cy="170.0" r="7.2" class="ins"/>
+<circle cx="337.2" cy="350.0" r="16.2" class="boss"/><circle cx="337.2" cy="350.0" r="7.2" class="ins"/>
+<circle cx="337.2" cy="170.0" r="16.2" class="boss"/><circle cx="337.2" cy="170.0" r="7.2" class="ins"/>
+<circle cx="546.0" cy="260.0" r="135.0" class="ring"/>
+<line x1="546.0" y1="260.0" x2="411.0" y2="260.0" class="arm" />
+<line x1="546.0" y1="260.0" x2="613.5" y2="143.08657048910078" class="arm" />
+<line x1="546.0" y1="260.0" x2="609.3786609760953" y2="379.1979250359551" class="arm" />
+<circle cx="546.0" cy="260.0" r="126.0" class="lidar"/>
+<path d="M649.2131575804129,187.7293690197682 L754.8,231.2 A28.8,28.8 0 0 1 754.8,288.8 L649.2131575804129,332.2706309802318" class="lidar"/>
+<circle cx="708.0" cy="260.0" r="45.0" class="motor"/><text x="708.0" y="264.0" class="sm" text-anchor="middle">Motor</text>
+<text x="546.0" y="250.0" class="lbl" text-anchor="middle">LDS-007</text><text x="546.0" y="268.0" class="sm" text-anchor="middle">Ø 70</text>
+<circle cx="546.0" cy="260.0" r="50.4" class="hole"/><text x="546.0" y="290.0" class="sm" text-anchor="middle">Kabeldurchbruch</text>
+<circle cx="411.0" cy="260.0" r="21.6" class="post"/><circle cx="411.0" cy="260.0" r="15.48" class="oring"/><circle cx="411.0" cy="260.0" r="7.2" class="ins"/>
+<circle cx="613.5" cy="143.08657048910078" r="21.6" class="post"/><circle cx="613.5" cy="143.08657048910078" r="15.48" class="oring"/><circle cx="613.5" cy="143.08657048910078" r="7.2" class="ins"/>
+<circle cx="609.3786609760953" cy="379.1979250359551" r="21.6" class="post"/><circle cx="609.3786609760953" cy="379.1979250359551" r="15.48" class="oring"/><circle cx="609.3786609760953" cy="379.1979250359551" r="7.2" class="ins"/>
+<line x1="546.0" y1="260.0" x2="609.4" y2="379.2" class="dim" marker-end="url(#a)"/><text x="590" y="330" class="dimt" text-anchor="end">R 37,5</text>
+<line x1="78.0" y1="35.0" x2="762.0" y2="35.0" class="dim"/><text x="420" y="30.0" class="dimt" text-anchor="middle">190 mm</text>
+<line x1="798.0" y1="71.0" x2="798.0" y2="449.0" class="dim"/><text x="804.0" y="260" class="dimt">105</text></svg>
+<div class="legend"><span><i class="sw" style="background:#1d3550"></i>Grundplatte</span><span><i class="sw" style="background:#123d2c"></i>ESP-Trägerboard</span><span><i class="sw" style="background:#e0a030"></i>Lidar-Turm (Ring + 3 Säulen)</span><span><i class="sw" style="background:#d9a400"></i>M3-Einsatz</span><span><i class="sw" style="background:#ff5c6c"></i>O-Ring-Sitz</span><span><i class="sw" style="background:#555"></i>LDS-007 (Umriss)</span></div></div>
+
+<h2>Seitenansicht</h2>
+<div class="card"><svg viewBox="0 -30 1150 380"><defs><marker id="a" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,5 L10,0 L10,10z" fill="#7f93a1"/></marker></defs>
+<rect x="60.0" y="313.2" width="798.0" height="16.8" class="plate" />
+<rect x="99.9" y="279.6" width="37.800000000000004" height="33.6" class="boss" />
+<rect x="343.5" y="279.6" width="37.800000000000004" height="33.6" class="boss" />
+<rect x="102.0" y="272.88" width="277.2" height="6.720000000000001" class="esp" />
+<rect x="190.20000000000002" y="256.08" width="100.80000000000001" height="16.8" class="mod" />
+<rect x="423.3" y="124.19999999999999" width="50.400000000000006" height="189.0" class="post" />
+<rect x="659.5500000000001" y="124.19999999999999" width="50.400000000000006" height="189.0" class="post" />
+<rect x="438.0" y="296.4" width="336.0" height="16.8" class="post" />
+<rect x="438.0" y="124.19999999999999" width="336.0" height="21.0" class="post" />
+<rect x="431.7" y="115.79999999999998" width="33.6" height="8.4" class="oring" />
+<rect x="431.7" y="96.89999999999998" width="33.6" height="8.4" class="oring" />
+<rect x="667.95" y="115.79999999999998" width="33.6" height="8.4" class="oring" />
+<rect x="667.95" y="96.89999999999998" width="33.6" height="8.4" class="oring" />
+<rect x="423.3" y="105.29999999999998" width="50.400000000000006" height="10.5" class="lidar" />
+<rect x="459.0" y="-1.8000000000000114" width="390.6" height="117.60000000000001" class="lidar" />
+<rect x="742.5" y="115.79999999999998" width="105.0" height="75.60000000000001" class="motor" />
+<text x="880.0" y="150" class="sm">Motor steht unten über</text><text x="880.0" y="166" class="sm">(Höhe messen!)</text>
+<text x="606.0" y="57.0" class="lbl" text-anchor="middle">LDS-007</text>
+<text x="240.6" y="246.0" class="sm" text-anchor="middle">ESP32 auf 8-mm-Abstandshaltern</text>
+<line x1="921.0" y1="330.0" x2="921.0" y2="124.19999999999999" class="dim"/><text x="927.0" y="227.1" class="dimt">≈ 49 mm bis Lasche</text></svg></div>
+
+<div class="grid">
+<div><h2>Aufbau</h2><div class="card"><table>
+<tr><th>Teil</th><th>Konzept</th></tr>
+<tr><td>Grundplatte</td><td>190 × 105 × 4 mm, Ecken R6, Gummifuß-Mulden, Kabelschlitz zwischen ESP und Turm</td></tr>
+<tr><td>ESP-Aufnahme</td><td>4 Abstandshalter Ø9 × 8 mm mit M3-Einsatz; DC-Buchse und USB-C zum Rand zeigend</td></tr>
+<tr><td>Lidar-Turm</td><td>Eigenes Druckteil: unten 3 Füße auf Bossen der Grundplatte (M3-Einsätze), oben Ring Ø 75 mm mit 3 Säulen exakt unter den Laschen, Mitte offen für Platine, Stecker und Kabel</td></tr>
+<tr><td>Motor-Freiraum</td><td>Ring hat an der Motorseite eine Aussparung; Turmhöhe so, dass der Motor frei über der Grundplatte hängt</td></tr>
+<tr><td>Dämpfung</td><td>Je Lasche: Schraube → Scheibe → O-Ring → Lasche → O-Ring (im Sitz Ø8,6 × 1 mm) → Einsatz</td></tr>
+</table></div></div>
+<div><h2>Maße</h2><div class="card"><table>
+<tr><th>Wert</th><th>Stand</th></tr>
+<tr><td>Lidar-Gehäuse Ø 70 mm</td><td class="ok">von dir gemessen</td></tr>
+<tr><td>Laschen auf R 37,5 mm (35 + 2,5)</td><td class="ok">von dir gemessen</td></tr>
+<tr><td>Laschen-Winkel 180° / +60° / −62°</td><td class="warn">aus Foto geschätzt</td></tr>
+<tr><td>Laschen-Positionen x/y (mm): (-37.5 / 0.0), (18.8 / 32.5), (17.6 / -33.1)</td><td class="warn">daraus berechnet</td></tr>
+<tr><td>Lochdurchmesser Laschen</td><td class="warn">offen, M3 angenommen</td></tr>
+<tr><td>Motor: Ø ≈ 25, Mitte ≈ 45 mm neben Lidar-Mitte</td><td class="warn">aus Foto geschätzt</td></tr>
+<tr><td>Motorüberstand nach unten</td><td class="warn">offen, bitte messen</td></tr>
+<tr><td>ESP-Board 66 × 58, Löcher 58 × 50</td><td class="warn">offen, bitte messen</td></tr>
+</table></div></div>
+</div>
+
+<h2>Material</h2>
+<div class="card"><table>
+<tr><td>Gewindeeinsätze M3 × 5,7 (Bohrung Ø 4,0)</td><td>4 ESP + 3 Turm-Fuß + 3 Lidar = 10</td></tr>
+<tr><td>Schrauben M3</td><td>4 × M3×6 (ESP), 3 × M3×10 (Turm), 3 × M3×12 + Scheiben (Lidar)</td></tr>
+<tr><td>O-Ringe 4 × 2 mm, NBR 70</td><td>6 (2 je Lasche)</td></tr>
+<tr><td>Gummifüße Ø ≤ 10 mm</td><td>4</td></tr>
+<tr><td>Druck</td><td>PETG / PLA+, 0,2 mm, 4 Wände, 30 % Infill · Turm kopfüber drucken</td></tr>
+</table></div>
+<p class="sub" style="margin-top:18px">Die Draufsicht zeigt den Lidar von oben. Das Foto der Unterseite ist dafür gespiegelt. Nach Bestätigung der offenen Maße entstehen daraus die STL-Dateien.</p>
+</body></html>
