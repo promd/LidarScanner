@@ -497,6 +497,7 @@ class MainWindow(QtWidgets.QMainWindow):
         QtCore.QTimer.singleShot(0, self._place_badge)
 
     def _place_badge(self):
+        self.badge.adjustSize()  # erst nach dem Stylesheet die volle Breite
         self.badge.move(14, 38)
 
     LIVE_TIMEOUT = 0.6  # s ohne gültige Frames = Lidar steht

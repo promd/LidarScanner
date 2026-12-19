@@ -1,64 +1,103 @@
-# LidarScanner
+<p align="center">
+  <img src="docs/images/banner.png" alt="LidarScanner – ein Saugroboter-Lidar sieht deinen Raum, live auf dem PC" width="100%">
+</p>
 
-Den Laser-Distanzsensor **LDS-007** aus einem Ecovacs-Deebot-Saugroboter über ein ESP32-Trägerboard am PC betreiben und die 360°-Punktwolke in Echtzeit als Radar anzeigen.
+<p align="center">
+  <a href="https://github.com/wikischwemler-ops/LidarScanner/releases/latest"><img src="https://img.shields.io/github/v/release/wikischwemler-ops/LidarScanner?label=Download&color=28e0b0&style=for-the-badge" alt="Download"></a>
+  <img src="https://img.shields.io/badge/Windows-EXE_ohne_Python-0b1016?style=for-the-badge&logo=windows&logoColor=28e0b0" alt="Windows">
+  <img src="https://img.shields.io/badge/ESP32-Firmware-0b1016?style=for-the-badge&logo=espressif&logoColor=ff6a4a" alt="ESP32">
+  <img src="https://img.shields.io/badge/Python-PyQt5_·_pyqtgraph-0b1016?style=for-the-badge&logo=python&logoColor=ffcc60" alt="Python">
+</p>
 
-![Radar im Betrieb](docs/images/radar_animation.gif)
+<p align="center"><b>Aus einem ausgedienten Saugroboter wird ein 360°-Laserscanner.</b><br>
+Der LDS-007 dreht sich gut 4-mal pro Sekunde, misst rund 1000 Punkte pro Sekunde – und dein Zimmer erscheint als leuchtendes Radar auf dem Bildschirm.</p>
 
-*Radar im Betrieb (Demo-Gerät): Scan-Strahl mit Nachleucht-Fächer, Punkte blenden mit dem Alter aus.*
+<p align="center">
+  <img src="docs/images/radar_animation.gif" alt="Radar im Betrieb" width="560">
+</p>
 
-## Download
+---
 
-Die fertige Windows-Datei **LidarScanner.exe** (ohne Python lauffähig) liegt unter [Releases](../../releases). Doppelklick genügt; `LidarScanner.exe --demo` startet ohne Hardware.
+## ✨ Was du siehst
 
-Übersicht mit allen Bildern für den Browser: [docs/uebersicht.html](docs/uebersicht.html) (im Release als eigenständige Datei `LidarScanner_Uebersicht.html`).
+<p align="center">
+  <img src="docs/images/gui_animation.gif" alt="Die ganze Oberfläche in Bewegung" width="100%">
+</p>
 
-## Oberfläche
+| | |
+|---|---|
+| 🟢 **Echtzeit-Radar** | Scan-Strahl mit Nachleucht-Fächer, jeder Messpunkt glüht auf und verblasst mit dem Alter |
+| 🎨 **Zwei Farbmodi** | nach Entfernung (nah = warm, fern = grün) oder nach Signalstärke |
+| ❌ **Ehrliche Daten** | rotes ✕ = ungültig (z. B. Glas), oranger Ring = schwaches Signal (z. B. dunkler Schrank) |
+| 📈 **12 Live-Kennzahlen** | Drehzahl, Scan-Frequenz, Punkte/s, Gültigkeit, Prüfsummenfehler, Datenrate … |
+| 🔬 **Bis aufs Byte** | jeder 22-Byte-Frame dekodiert, dazu der rohe Hex-Strom |
+| ▶ **Ein Klick** | „LDS007 suchen“ findet den richtigen COM-Port, ▶ Start / ■ Stop steuern den Motor |
+| 💾 **Export** | Scan als CSV mit Winkel, Distanz, Intensität und Flags |
+| 🧪 **Demo ohne Hardware** | `LidarScanner.exe --demo` simuliert einen Raum mit Säule, Glasfront, Schrank und einer laufenden Person |
 
-![GUI läuft](docs/images/gui_laeuft.png)
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/radar.png" alt="Farbe nach Entfernung"><p align="center"><sub>Farbe nach <b>Entfernung</b></sub></p></td>
+    <td width="50%"><img src="docs/images/radar_intensitaet.png" alt="Farbe nach Intensität"><p align="center"><sub>Farbe nach <b>Signalstärke</b></sub></p></td>
+  </tr>
+</table>
 
-*Lidar läuft: Radar, Kennzahlen, Drehzahlverlauf, Profil, dekodierter Frame und Hex-Rohdaten.*
+## 🧭 So funktioniert's
 
-![GUI gestoppt](docs/images/gui_gestoppt.png)
+<p align="center"><img src="docs/images/systembild.png" alt="Systembild" width="100%"></p>
 
-*Nach ■ Stop: Strahl aus, die Punkte verblassen.*
+```mermaid
+sequenceDiagram
+    participant G as LidarScanner.exe
+    participant E as ESP32 „LDS007“
+    participant L as LDS-007
+    G->>E: #35;ID?
+    E-->>G: #35;ID:LDS007 (richtiger COM-Port gefunden)
+    G->>E: startlds$
+    E->>L: startlds$
+    Note over L: Motor läuft hoch (ca. 2 s)
+    loop ca. 270 Frames pro Sekunde
+        L-->>E: 0xFA, Index, Drehzahl, 4 x (Distanz, Intensität), Prüfsumme
+        E-->>G: 1:1 durchgereicht
+    end
+    G->>E: stoplds$
+    E->>L: stoplds$
+```
 
-## Systembild
+Jeder Frame trägt **4 Messpunkte über 4°** – 90 Frames ergeben eine volle Umdrehung.
 
-![Systembild](docs/images/systembild.png)
+## 🔌 Beschaltung
 
-## Beschaltung
-
-![Beschaltung ESP32 und LDS-007](docs/images/beschaltung_esp32.png)
+<p align="center"><img src="docs/images/beschaltung_esp32.png" alt="Beschaltung ESP32-Trägerboard und LDS-007" width="100%"></p>
 
 | Lidar-Kabel | Funktion | ESP32-Trägerboard |
 |---|---|---|
-| rot | VCC 5 V | V-Pin (Jumper auf 5 V) |
-| blau | GND | GND |
-| gelb | TX (Daten raus) | GPIO16 (RX2) |
-| grün | RX (Befehle rein) | GPIO17 (TX2) |
+| 🔴 rot | VCC 5 V | V-Pin (Jumper auf 5 V) |
+| 🔵 blau | GND | GND |
+| 🟡 gelb | TX (Daten raus) | GPIO16 (RX2) |
+| 🟢 grün | RX (Befehle rein) | GPIO17 (TX2) |
 
-Versorgung extern über USB-C 5 V oder die DC-Buchse des Trägerboards (ESP32 + Lidar ≈ 0,5 A). Die ältere Variante mit USB-UART-Wandler steht in [hardware/README.md](hardware/README.md).
+Versorgung extern über USB-C 5 V oder die DC-Buchse (ESP32 + Lidar ≈ 0,5 A) – am PC-USB allein dreht der Motor kurz an und bleibt stehen.
 
-## Bedienung
+## 🚀 Loslegen in 60 Sekunden
 
-Kurzanleitung Starten/Stoppen: [ANLEITUNG.md](ANLEITUNG.md)
+1. **[LidarScanner.exe herunterladen](https://github.com/wikischwemler-ops/LidarScanner/releases/latest)** – läuft ohne Python.
+2. Firmware [`esp32_lidar_bridge.ino`](software/firmware/esp32_lidar_bridge/esp32_lidar_bridge.ino) mit der Arduino-IDE auf den ESP32 laden (Board „ESP32 Dev Module“).
+3. Lidar wie oben anschließen, Trägerboard extern versorgen, ESP32 per USB an den PC.
+4. EXE starten → **LDS007 suchen** → **Verbinden** → **▶ Start**. Nach 1–2 s erscheint dein Raum.
 
-1. Trägerboard extern versorgen, ESP32 per USB an den PC.
-2. `LidarScanner.exe` starten → **LDS007 suchen** → **Verbinden**.
-3. **▶ Start**: Motor läuft an, nach 1–2 s erscheinen die Punkte. **■ Stop** hält ihn an.
+Keine Hardware zur Hand? `LidarScanner.exe --demo`.
 
-## Struktur
+Alle Bilder auf einer Seite: **LidarScanner_Uebersicht.html** im [Release](https://github.com/wikischwemler-ops/LidarScanner/releases/latest) · Kurzanleitung: [ANLEITUNG.md](ANLEITUNG.md)
 
-```
-hardware/   Beschaltung, Schaltplan (SVG/PNG), Mechanik (3D-Druck-Träger, STL)
-software/
-  gui/      Python-GUI (Radar, Drehzahl, Rohdaten), Parser, Demo-Gerät
-  firmware/ ESP32-Brücke „LDS007“ (Arduino)
-packaging/  EXE bauen, Symbol, Screenshots/Animation und Diagramme erzeugen
-docs/       Übersicht (HTML), Systembild, Recherche, Bilder, Mitschnitte
-```
+## 🛠️ Selbst bauen
 
-## Aus dem Quelltext starten
+<p align="center"><img src="hardware/mechanik/vorschau.png" alt="3D-Druck-Träger" width="70%"></p>
+
+Ein 3D-gedruckter Träger hält ESP32-Board und Lidar, der Lidar sitzt erhöht und **O-Ring-gedämpft** auf M3-Gewindeeinsätzen – STL und parametrisches Modell in [`hardware/mechanik/`](hardware/mechanik/).
+
+<details>
+<summary><b>Aus dem Quelltext starten</b></summary>
 
 ```bash
 cd software/gui
@@ -67,9 +106,35 @@ python lidar_gui.py            # Demo-Gerät
 python lidar_gui.py --serial   # echter Lidar
 ```
 
-EXE neu bauen: `packaging\build_exe.bat`. Screenshots und Animation neu aufnehmen: `python packaging/capture_media.py`, Diagramme: `python packaging/svg_to_png.py`.
+EXE bauen: `packaging\build_exe.bat` · Screenshots und Animationen neu aufnehmen: `python packaging/capture_media.py` · Diagramme: `python packaging/svg_to_png.py`
+</details>
 
-Details: [hardware/README.md](hardware/README.md), [software/README.md](software/README.md), [software/firmware/README.md](software/firmware/README.md), [docs/recherche.md](docs/recherche.md).
+<details>
+<summary><b>Datenformat (22-Byte-Frame)</b></summary>
+
+| Byte | Inhalt |
+|---|---|
+| 0 | Start `0xFA` |
+| 1 | Index `0xA0..0xF9` → Winkel = (Index − 0xA0) · 4° |
+| 2–3 | Drehzahl-Rohwert, ÷ 112,7 = U/min (am LDS-007 gemessen) |
+| 4–19 | 4 × Distanz (mm, Bit 15 ungültig, Bit 14 schwach) + Intensität |
+| 20–21 | 16-Bit-Prüfsumme |
+
+Mehr in [software/README.md](software/README.md) und der [Recherche](docs/recherche.md).
+</details>
+
+<details>
+<summary><b>Projektstruktur</b></summary>
+
+```
+hardware/   Beschaltung, Schaltplan (SVG/PNG), Mechanik (3D-Druck-Träger, STL)
+software/
+  gui/      Python-GUI (Radar, Drehzahl, Rohdaten), Parser, Demo-Gerät
+  firmware/ ESP32-Brücke „LDS007“ (Arduino)
+packaging/  EXE bauen, Symbol, Screenshots/Animationen und Diagramme erzeugen
+docs/       Übersicht (HTML), Systembild, Banner, Recherche, Bilder, Mitschnitte
+```
+</details>
 
 ## Branch-Namen
 

@@ -9,6 +9,7 @@ from PyQt5 import QtCore, QtGui, QtSvg, QtWidgets
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = [
+    ("docs/banner.svg", "docs/images/banner.png"),
     ("hardware/beschaltung_esp32.svg", "docs/images/beschaltung_esp32.png"),
     ("docs/systembild.svg", "docs/images/systembild.png"),
     ("hardware/schaltplan.svg", "hardware/schaltplan.png"),
