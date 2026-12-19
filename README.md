@@ -102,9 +102,7 @@ Alle Bilder auf einer Seite: **LidarScanner_Uebersicht.html** im [Release](https
 
 ## 🛠️ Selbst bauen
 
-<p align="center"><img src="hardware/mechanik/vorschau.png" alt="3D-Druck-Träger" width="70%"></p>
-
-Ein 3D-gedruckter Träger hält ESP32-Board und Lidar, der Lidar sitzt erhöht und **O-Ring-gedämpft** auf M3-Gewindeeinsätzen – STL und parametrisches Modell in [`hardware/mechanik/`](hardware/mechanik/).
+Mechanik: [Konzept für einen 3D-Druck-Träger](hardware/mechanik/konzept_traeger.html) – STL folgt nach Maßaufnahme.
 
 <details>
 <summary><b>Aus dem Quelltext starten</b></summary>
@@ -137,7 +135,7 @@ Mehr in [software/README.md](software/README.md) und der [Recherche](docs/recher
 <summary><b>Projektstruktur</b></summary>
 
 ```
-hardware/   Beschaltung, Schaltplan (SVG/PNG), Mechanik (3D-Druck-Träger, STL)
+hardware/   Beschaltung, Schaltplan (SVG/PNG), Mechanik (Konzept 3D-Druck-Träger)
 software/
   gui/      Python-GUI (Radar, Drehzahl, Rohdaten), Parser, Demo-Gerät
   firmware/ ESP32-Brücke „LDS007“ (Arduino)
