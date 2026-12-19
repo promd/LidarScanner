@@ -14,15 +14,24 @@
 Der LDS-007 dreht sich gut 4-mal pro Sekunde, misst rund 1000 Punkte pro Sekunde – und dein Zimmer erscheint als leuchtendes Radar auf dem Bildschirm.</p>
 
 <p align="center">
-  <img src="docs/images/radar_animation.gif" alt="Radar im Betrieb" width="560">
+  <img src="docs/images/echt_radar.gif" alt="Echte Messung: der LDS-007 scannt ein Zimmer" width="560"><br>
+  <sub><b>Echte Messung, keine Simulation:</b> der LDS-007 am ESP32 tastet ein Zimmer ab – Möbel, Wände, Tischbeine. Rote ✕ am Rand: dort kommt kein Echo zurück.</sub>
 </p>
 
 ---
 
+## 📡 Live am echten Sensor
+
+<p align="center">
+  <img src="docs/images/echt_gui.gif" alt="Die ganze Oberfläche mit echtem Lidar" width="100%"><br>
+  <sub>Mitschnitt mit echter Hardware: ~4,9 Umdrehungen pro Sekunde, rund 1800 Punkte pro Sekunde, Drehzahlverlauf und Hex-Datenstrom laufen live mit.</sub>
+</p>
+
 ## ✨ Was du siehst
 
 <p align="center">
-  <img src="docs/images/gui_animation.gif" alt="Die ganze Oberfläche in Bewegung" width="100%">
+  <img src="docs/images/gui_animation.gif" alt="Die ganze Oberfläche in Bewegung" width="100%"><br>
+  <sub>Eingebautes Demo-Gerät (<code>--demo</code>): simulierter Raum mit Säule, Glasfront, Schrank und einer Person, die im Kreis läuft.</sub>
 </p>
 
 | | |
