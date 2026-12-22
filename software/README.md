@@ -31,7 +31,8 @@ Links oben wählst du **Demo-Gerät**, **Seriell (USB-UART)** oder **WLAN (TCP)*
 - **Rohdaten (Hex):** der empfangene Bytestrom, zum Entschlüsseln, falls der LDS-007 anders sendet
 - **Strahl:** Haken blendet den Scan-Strahl aus, der Schieber stellt die Dauer einer Strahl-Umdrehung ein (1 bis 10 s, Standard 4 s). Das betrifft nur die Anzeige, der Lidar dreht weiter mit ca. 5,5 U/s.
 - **Mittelung** (unten rechts): Distanz pro Winkel über 3, 5, 10 oder 20 Umdrehungen, ab Werk aus. Ausreißer werden verworfen (Median, dann Mittelwert der Werte in seiner Nähe). Das verringert die Streuung, aber keinen festen Messfehler. Der Lidar muss dabei stillstehen, Bewegungen erscheinen verzögert (10 Umdrehungen dauern gut 2 s).
-- Prüfsumme abschaltbar, „Einfrieren“, Scan als CSV speichern (inkl. Flags). Mit Mittelung enthält die Spalte `streuung_mm` die Standardabweichung je Winkel und `messwerte` die Zahl der gültigen Werte. Eine große Streuung deutet auf Kanten, Ausreißer oder Bewegung hin.
+- **Kalibrierung** (unten rechts): bestimmt den festen Messfehler deines Lidars an einer Wand und rechnet ihn heraus. Die Werte stehen in `LidarScanner/kalibrierung.json` im Benutzerordner, siehe [KALIBRIERUNG.md](../KALIBRIERUNG.md).
+- Prüfsumme abschaltbar, „Einfrieren“, Scan als CSV speichern (inkl. Flags). Mit Mittelung enthält die Spalte `streuung_mm` die Standardabweichung je Winkel und `messwerte` die Zahl der gültigen Werte. Eine große Streuung deutet auf Kanten, Ausreißer oder Bewegung hin. `distanz_roh_mm` ist die Distanz ohne Kalibrierung, `kalibriert` ist 1, wenn `distanz_mm` korrigiert wurde.
 
 ### Das Demo-Gerät simuliert
 Einen Raum (5 × 3,6 m) mit Säule, dunklem Schrank (schwaches Signal), einer Glasfront (ungültige Punkte) und einer Person, die im Kreis läuft. Dazu den Hochlauf mit Sync-Paketen und Drehzahlfehlern, eine schwankende Drehzahl um 330 U/min, die Intensität fällt mit der Entfernung, und etwa 0,5 % der Frames haben Prüfsummenfehler.

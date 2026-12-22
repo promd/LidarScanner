@@ -23,7 +23,9 @@ import numpy as np
 from PyQt5 import QtCore, QtGui, QtWidgets
 import pyqtgraph as pg
 
+import calibration
 from averaging import ScanAverager
+from calibration_dialog import CalibrationDialog
 from lds_protocol import LdsParser
 from version import __version__
 import update
@@ -291,7 +293,8 @@ class Radar(pg.PlotWidget):
         self.weak = pg.ScatterPlotItem(size=7, brush=None, pxMode=True, symbol="o")
         self.inv = pg.ScatterPlotItem(size=7, pen=pg.mkPen(ERR, width=1.5), brush=None,
                                       pxMode=True, symbol="x")
-        for it in (self.glow, self.pts, self.weak, self.inv):
+        self.marked = pg.ScatterPlotItem(size=9, pen=pg.mkPen("w", width=1.5), brush=None, pxMode=True)
+        for it in (self.glow, self.pts, self.weak, self.inv, self.marked):
             self.addItem(it)
         self.addItem(pg.ScatterPlotItem([0], [0], size=14, symbol="t1",
                                         brush=pg.mkBrush(ACCENT), pen=None))
@@ -322,6 +325,10 @@ class Radar(pg.PlotWidget):
             self.addItem(it)
         m = max_r * 1.15
         self.setRange(xRange=(-m, m), yRange=(-m, m), padding=0)
+
+    def mark(self, x, y):
+        """Punkte weiss umranden (Wand beim Kalibrieren)."""
+        self.marked.setData(x, y)
 
     def show_beam(self, on):
         self.beam.setVisible(on)
@@ -533,6 +540,9 @@ class MainWindow(QtWidgets.QMainWindow):
         foot = QtWidgets.QHBoxLayout()
         foot.addWidget(self.status, 1)
         foot.addWidget(self.avg_box)
+        self.cal_btn = QtWidgets.QPushButton()
+        self.cal_btn.clicked.connect(self.open_calibration)
+        foot.addWidget(self.cal_btn)
         self.update_btn = QtWidgets.QPushButton()
         self.update_btn.setObjectName("update")
         self.update_btn.hide()
@@ -573,7 +583,18 @@ class MainWindow(QtWidgets.QMainWindow):
         self.stat_timer.start(250)
 
         self.refresh_ports()
+        self.cal_dialog = None
+        self.cal = calibration.Calibration()
+        cal_error = None
+        try:
+            self.cal = calibration.load()
+        except ValueError as e:
+            cal_error = str(e)
         self._mode_changed()
+        if cal_error:
+            self.cal_btn.setText("Kalibrierung: Datei fehlerhaft")
+            self.cal_btn.setToolTip(f"{cal_error}\nEs wird nichts korrigiert.")
+            self.status.setText(f"Kalibrierung nicht geladen, es wird nichts korrigiert. {cal_error}")
 
         # ---------- Update-Prüfung (GitHub-Releases, im Hintergrund) ----------
         self._update_found = None
@@ -610,7 +631,8 @@ class MainWindow(QtWidgets.QMainWindow):
     def reset_data(self):
         self.last_rx_t = 0.0
         self.avg = ScanAverager()
-        self.dist = np.full(360, np.nan)       # angezeigte Distanz (ggf. gemittelt)
+        self.dist = np.full(360, np.nan)       # angezeigte Distanz (ggf. gemittelt und korrigiert)
+        self.dist_raw = np.full(360, np.nan)
         self.spread = np.full(360, np.nan)     # Streuung in mm, nur mit Mittelung
         self.samples = np.zeros(360, int)      # gueltige Werte im Mittelungsfenster
         self.inv_raw = np.zeros(360, bool)     # letzter Einzelwert ungueltig (Statistik)
@@ -631,8 +653,39 @@ class MainWindow(QtWidgets.QMainWindow):
         self.rates = dict(frames=0, points=0, bytes=0)
 
     def _update_dist(self, *_):
-        self.dist, self.spread, self.samples = self.avg.result(self.avg_box.currentData())
+        raw, spread, self.samples = self.avg.result(self.avg_box.currentData())
+        cal = self.active_cal()
+        self.dist_raw = raw                    # ohne Kalibrierung
+        self.dist = np.maximum(cal.apply(raw), 0)
+        self.spread = spread * cal.factor
         self.inv_mask = np.isnan(self.dist) & (self.avg.seen > 0)
+
+    def is_demo(self):
+        return self.mode.currentIndex() == MODE_DEMO
+
+    def active_cal(self):
+        """Gespeicherte Kalibrierung, im Demo-Modus eine neutrale."""
+        return calibration.Calibration() if self.is_demo() else self.cal
+
+    def set_calibration(self, cal):
+        self.cal = cal
+        self._show_cal()
+        self._update_dist()
+
+    def _show_cal(self):
+        c = self.cal
+        self.cal_btn.setText("Kalibrierung: aktiv" if self.active_cal().active else "Kalibrierung: aus")
+        self.cal_btn.setToolTip(
+            f"Versatz {c.offset:+.1f} mm, Faktor {c.factor:.4f} ({c.day or 'ohne Datum'})\n{calibration.CAL_FILE}"
+            if c.active else "Festen Messfehler des Lidars bestimmen und herausrechnen")
+
+    def open_calibration(self):
+        if self.cal_dialog is None:
+            self.cal_dialog = CalibrationDialog(self)
+        self.cal_dialog.refresh()
+        self.cal_dialog.show()
+        self.cal_dialog.raise_()
+        self.cal_dialog.activateWindow()
 
     def _pause_toggled(self, on):
         if not on:
@@ -644,6 +697,10 @@ class MainWindow(QtWidgets.QMainWindow):
         self.beam_slider.setEnabled(on)
 
     def _mode_changed(self):
+        self._show_cal()
+        self._update_dist()
+        if self.cal_dialog:
+            self.cal_dialog.refresh()
         mode = self.mode.currentIndex()
         for w in (self.port, self.baud, self.fmt):
             w.setEnabled(mode == MODE_SERIAL)
@@ -929,7 +986,8 @@ class MainWindow(QtWidgets.QMainWindow):
             f"◉ {('DEMO', 'SERIELL', 'WLAN')[self.mode.currentIndex()]}   "
             f"{(f.rpm if f else 0):.0f} U/min   {hz:.1f} Hz   "
             f"{int((~np.isnan(self.dist) & ((now - self.stamp) < self.persist.value())).sum())} Punkte"
-            + (f"   Ø {self.avg_box.currentData()} U" if self.avg_box.currentData() > 1 else ""))
+            + (f"   Ø {self.avg_box.currentData()} U" if self.avg_box.currentData() > 1 else "")
+            + ("   kalibriert" if self.active_cal().active else ""))
         self.hud.adjustSize()
         self._place_badge()
         if self._live():  # sonst Meldungen (Fehler, Suchergebnis) stehen lassen
@@ -974,15 +1032,17 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         with open(fn, "w", encoding="utf-8") as fh:
             fh.write("winkel_grad;distanz_mm;intensitaet;ungueltig;schwach;x_mm;y_mm;"
-                     "streuung_mm;messwerte\n")
+                     "streuung_mm;messwerte;distanz_roh_mm;kalibriert\n")
+            kal = int(self.active_cal().active)
             for a in range(360):
                 d = self.dist[a]
                 dd = 0 if np.isnan(d) else round(d)
+                rw = 0 if np.isnan(self.dist_raw[a]) else round(self.dist_raw[a])
                 sp = "" if np.isnan(self.spread[a]) else f"{self.spread[a]:.1f}".replace(".", ",")
                 r = math.radians(a)
                 fh.write(f"{a};{dd};{int(self.inten[a])};{int(self.inv_mask[a])};"
                          f"{int(self.weak_mask[a])};{dd * math.cos(r):.0f};{dd * math.sin(r):.0f};"
-                         f"{sp};{self.samples[a]}\n")
+                         f"{sp};{self.samples[a]};{rw};{kal}\n")
         self.status.setText(f"Gespeichert: {fn}")
 
     def _check_update_result(self):

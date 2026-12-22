@@ -101,7 +101,7 @@ Keine Hardware zur Hand? Startmenü → **LidarScanner Demo** (oder `LidarScanne
 
 Neue Versionen meldet LidarScanner selbst: unten rechts erscheint **⬆ Update installieren**, ein Klick lädt den neuen Installer und startet ihn.
 
-Alle Bilder auf einer Seite: **LidarScanner_Uebersicht.html** im [Release](https://github.com/wikischwemler-ops/LidarScanner/releases/latest) · Kurzanleitung: [ANLEITUNG.md](ANLEITUNG.md)
+Alle Bilder auf einer Seite: **LidarScanner_Uebersicht.html** im [Release](https://github.com/wikischwemler-ops/LidarScanner/releases/latest) · Kurzanleitung: [ANLEITUNG.md](ANLEITUNG.md) · Genauer messen: [KALIBRIERUNG.md](KALIBRIERUNG.md)
 
 ## 🛠️ Selbst bauen
 

@@ -22,6 +22,9 @@
 2. **„Trennen“** klicken. (Läuft der Lidar noch, hält „Trennen“ oder Fenster-Schließen ihn automatisch an.)
 3. Fenster schließen. Danach kann die externe Versorgung ab.
 
+## Genauer messen
+Unten rechts lässt sich die **Mittelung** einschalten (ruhigeres Bild) und die **Kalibrierung** öffnen (festen Messfehler herausrechnen). Schritt für Schritt: [KALIBRIERUNG.md](KALIBRIERUNG.md).
+
 ## Ohne Hardware (Demo)
 `start_lidar_gui.bat demo` oder `python lidar_gui.py`: Die GUI zeigt einen simulierten Raum.
 
