@@ -23,6 +23,7 @@ import numpy as np
 from PyQt5 import QtCore, QtGui, QtWidgets
 import pyqtgraph as pg
 
+from averaging import ScanAverager
 from lds_protocol import LdsParser
 from version import __version__
 import update
@@ -387,6 +388,13 @@ class MainWindow(QtWidgets.QMainWindow):
         self.persist.setValue(1.5)
         self.persist.setSuffix(" s")
         self.persist.setToolTip("Nachleuchtdauer der Punkte")
+        self.avg_box = QtWidgets.QComboBox()
+        self.avg_box.addItem("Mittelung: aus", 1)
+        for n in (3, 5, 10, 20):
+            self.avg_box.addItem(f"Mittelung: {n} U", n)
+        self.avg_box.setToolTip("Distanz pro Winkel über mehrere Umdrehungen mitteln (Ausreißer\n"
+                                "werden verworfen). Ruhigeres Bild, folgt Bewegungen aber\n"
+                                "langsamer: 10 Umdrehungen dauern gut 2 s.")
         self.rng = QtWidgets.QSpinBox()
         self.rng.setRange(1000, 12000)
         self.rng.setSingleStep(1000)
@@ -524,6 +532,7 @@ class MainWindow(QtWidgets.QMainWindow):
         rl.addWidget(split, 1)
         foot = QtWidgets.QHBoxLayout()
         foot.addWidget(self.status, 1)
+        foot.addWidget(self.avg_box)
         self.update_btn = QtWidgets.QPushButton()
         self.update_btn.setObjectName("update")
         self.update_btn.hide()
@@ -546,6 +555,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.cs.toggled.connect(lambda v: setattr(self.parser, "check_checksum", v))
         self.rng.valueChanged.connect(self.radar.set_range)
         self.mode.currentIndexChanged.connect(self._mode_changed)
+        self.avg_box.currentIndexChanged.connect(self._update_dist)
+        self.pause.toggled.connect(self._pause_toggled)
         b_csv.clicked.connect(self.save_csv)
         self.beam_chk.toggled.connect(self._beam_toggled)
         self.beam_slider.valueChanged.connect(
@@ -598,7 +609,11 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def reset_data(self):
         self.last_rx_t = 0.0
-        self.dist = np.full(360, np.nan)
+        self.avg = ScanAverager()
+        self.dist = np.full(360, np.nan)       # angezeigte Distanz (ggf. gemittelt)
+        self.spread = np.full(360, np.nan)     # Streuung in mm, nur mit Mittelung
+        self.samples = np.zeros(360, int)      # gueltige Werte im Mittelungsfenster
+        self.inv_raw = np.zeros(360, bool)     # letzter Einzelwert ungueltig (Statistik)
         self.inten = np.zeros(360)
         self.stamp = np.zeros(360)
         self.inv_mask = np.zeros(360, bool)
@@ -614,6 +629,14 @@ class MainWindow(QtWidgets.QMainWindow):
         self.cnt = dict(frames=0, points=0, bytes=0)
         self.cnt_prev = dict(frames=0, points=0, bytes=0, t=time.time())
         self.rates = dict(frames=0, points=0, bytes=0)
+
+    def _update_dist(self, *_):
+        self.dist, self.spread, self.samples = self.avg.result(self.avg_box.currentData())
+        self.inv_mask = np.isnan(self.dist) & (self.avg.seen > 0)
+
+    def _pause_toggled(self, on):
+        if not on:
+            self.avg.clear()  # Werte von vor dem Einfrieren nicht mitmitteln
 
     def _beam_toggled(self, on):
         self._beam_vis = None
@@ -687,6 +710,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if not self.src:
             return
         self.send(b"startlds$")
+        self.avg.clear()  # keine Werte aus dem vorigen Lauf mitmitteln
         self._set_running(True)
         self.status.setText("Lidar gestartet. Der Motor läuft in etwa 2 s hoch.")
 
@@ -781,6 +805,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if self.hex.isVisible() and not self.pause.isChecked():
             self.hex.appendPlainText(data[:44].hex(" ").upper())
         now = time.time()
+        fresh = False
         for f in self.parser.feed(data):
             self.cnt["frames"] += 1
             self.last_rx_t = now
@@ -795,10 +820,13 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.cnt["points"] += 1
                 a = p.angle
                 self.stamp[a] = now
-                self.inv_mask[a] = p.invalid or p.dist == 0
+                self.inv_raw[a] = p.invalid or p.dist == 0
                 self.weak_mask[a] = p.weak
-                self.dist[a] = np.nan if self.inv_mask[a] else p.dist
+                self.avg.push(a, np.nan if self.inv_raw[a] else p.dist)
                 self.inten[a] = p.intensity
+            fresh = True
+        if fresh:
+            self._update_dist()
 
     def _scan_hz(self):
         if not self._live() or len(self.rev_times) < 2:
@@ -873,10 +901,10 @@ class MainWindow(QtWidgets.QMainWindow):
         recent = (now - self.stamp) < max(1.5 / hz, 0.3) if hz > 0 else np.zeros(360, bool)
         n = recent.sum()
         if n:
-            good = (recent & ~self.inv_mask).sum()
+            good = (recent & ~self.inv_raw).sum()
             pct = 100 * good / n
             self.t_valid.set(f"{pct:.0f} %", ACCENT if pct > 90 else WARN)
-            self.t_inv.set(f"{(recent & self.inv_mask).sum()}", ERR if (recent & self.inv_mask).any() else None)
+            self.t_inv.set(f"{(recent & self.inv_raw).sum()}", ERR if (recent & self.inv_raw).any() else None)
             self.t_weak.set(f"{(recent & self.weak_mask).sum()}", WARN if (recent & self.weak_mask).any() else None)
         self.t_cs.set(f"{p.frames_bad}", ERR if p.frames_bad else None)
         self.t_spd.set(f"{p.aux_frames + p.speed_err}")
@@ -900,7 +928,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.hud.setText(
             f"◉ {('DEMO', 'SERIELL', 'WLAN')[self.mode.currentIndex()]}   "
             f"{(f.rpm if f else 0):.0f} U/min   {hz:.1f} Hz   "
-            f"{int((~np.isnan(self.dist) & ((now - self.stamp) < self.persist.value())).sum())} Punkte")
+            f"{int((~np.isnan(self.dist) & ((now - self.stamp) < self.persist.value())).sum())} Punkte"
+            + (f"   Ø {self.avg_box.currentData()} U" if self.avg_box.currentData() > 1 else ""))
         self.hud.adjustSize()
         self._place_badge()
         if self._live():  # sonst Meldungen (Fehler, Suchergebnis) stehen lassen
@@ -944,13 +973,16 @@ class MainWindow(QtWidgets.QMainWindow):
         if not fn:
             return
         with open(fn, "w", encoding="utf-8") as fh:
-            fh.write("winkel_grad;distanz_mm;intensitaet;ungueltig;schwach;x_mm;y_mm\n")
+            fh.write("winkel_grad;distanz_mm;intensitaet;ungueltig;schwach;x_mm;y_mm;"
+                     "streuung_mm;messwerte\n")
             for a in range(360):
                 d = self.dist[a]
-                dd = 0 if np.isnan(d) else int(d)
+                dd = 0 if np.isnan(d) else round(d)
+                sp = "" if np.isnan(self.spread[a]) else f"{self.spread[a]:.1f}".replace(".", ",")
                 r = math.radians(a)
                 fh.write(f"{a};{dd};{int(self.inten[a])};{int(self.inv_mask[a])};"
-                         f"{int(self.weak_mask[a])};{dd * math.cos(r):.0f};{dd * math.sin(r):.0f}\n")
+                         f"{int(self.weak_mask[a])};{dd * math.cos(r):.0f};{dd * math.sin(r):.0f};"
+                         f"{sp};{self.samples[a]}\n")
         self.status.setText(f"Gespeichert: {fn}")
 
     def _check_update_result(self):
