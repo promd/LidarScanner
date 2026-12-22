@@ -26,7 +26,7 @@ GIF_WIDTH = 520
 
 pg.setConfigOptions(antialias=True)
 app = QtWidgets.QApplication(sys.argv)
-w = lidar_gui.MainWindow(demo=True)
+w = lidar_gui.MainWindow()
 w.resize(1600, 920)
 w.show()
 

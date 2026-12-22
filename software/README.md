@@ -9,9 +9,10 @@ cd software/gui
 pip install -r requirements.txt
 python lidar_gui.py            # Demo-Gerät (Standard)
 python lidar_gui.py --serial   # echter Lidar über USB-UART
+python lidar_gui.py --wlan     # echter Lidar über WLAN (lds007.local, oder Adresse anhängen)
 ```
 
-Links oben wählst du **Demo-Gerät** oder **Seriell (USB-UART)**. Danach auf „Verbinden“ klicken.
+Links oben wählst du **Demo-Gerät**, **Seriell (USB-UART)** oder **WLAN (TCP)**. Danach auf „Verbinden“ klicken.
 
 | Datei | Inhalt |
 |---|---|
@@ -56,4 +57,4 @@ Abgeleitete Werte in der GUI: Scan-Frequenz (aus den Umläufen des Index), Paket
 **So prüfst du am echten LDS-007, ob das Format passt:** Prüfsummenfehler sollten nahe 0 sein, die beiden Kurven im Drehzahlverlauf sollten übereinanderliegen, und die Punkte sollten einen geschlossenen Raum ergeben. Wenn nicht, zeigt die Hex-Ansicht, was tatsächlich ankommt.
 
 ## firmware/ – ESP32-Brücke
-Der ESP32 reicht den Lidar-Bytestrom über USB an die GUI durch und meldet sich als `LDS007`. Details: [firmware/README.md](firmware/README.md).
+Der ESP32 reicht den Lidar-Bytestrom über USB oder WLAN an die GUI durch und meldet sich als `LDS007`. Details: [firmware/README.md](firmware/README.md).

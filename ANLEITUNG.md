@@ -12,6 +12,11 @@
 3. **„Verbinden“** klicken.
 4. Den grünen Knopf **„▶ Start“** klicken. Der Motor läuft an, nach etwa 1–2 s erscheinen die Punkte.
 
+## Über WLAN statt USB
+1. WLAN einmalig einrichten: BOOT-Taste am ESP32 3 s halten, dann mit dem WLAN **LDS007-Setup** (Passwort `lds007setup`) verbinden und auf `http://192.168.4.1` das eigene 2,4-GHz-Netz eintragen.
+2. GUI mit `start_lidar_gui.bat wlan` starten oder links oben **WLAN (TCP)** wählen. Die Adresse ist `lds007.local`; klappt der Name nicht, die IP-Adresse eintragen (steht im Router).
+3. **„Verbinden“** und **„▶ Start“** klicken.
+
 ## Stoppen
 1. Den roten Knopf **„■ Stop“** klicken. Der Motor hält an.
 2. **„Trennen“** klicken. (Läuft der Lidar noch, hält „Trennen“ oder Fenster-Schließen ihn automatisch an.)
@@ -26,6 +31,7 @@
 | „Kein LDS007 gefunden“ | USB-Kabel prüfen (Datenkabel, direkt am Laptop, nicht am Dock). Anderes Programm (Arduino-IDE, Terminal) auf dem Port schließen. |
 | Motor dreht kurz und bleibt stehen | Versorgung zu schwach: externes 5-V-Netzteil verwenden. |
 | Keine Punkte, aber Bytes kommen | Nochmal „▶ Start“ klicken. Baudrate 115200, 8N1. |
+| WLAN: „Nicht erreichbar“ | PC und ESP32 im selben Netz? IP-Adresse statt `lds007.local` probieren. Kein Gast-WLAN verwenden. |
 | Port belegt | GUI zuerst „Trennen“, dann neu verbinden. |
 
 Steuerbefehle an den ESP32 (im Feld „Befehl“ eingeben, „Senden“): `#ID?`, `#INFO?`, `#FWD=0`/`#FWD=1`, `#HELP`.

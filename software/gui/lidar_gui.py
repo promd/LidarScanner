@@ -6,6 +6,7 @@ Start:
     pip install -r requirements.txt
     python lidar_gui.py            # Demo-Geraet (Standard)
     python lidar_gui.py --serial   # echte Hardware ueber USB-UART
+    python lidar_gui.py --wlan     # echte Hardware ueber WLAN (lds007.local)
 
 Das Datenformat stammt vom LDS-006 und ist fuer den LDS-007 noch nicht
 verifiziert (siehe lds_protocol.py).
@@ -13,6 +14,7 @@ verifiziert (siehe lds_protocol.py).
 
 import argparse
 import math
+import socket
 import sys
 import time
 from collections import deque
@@ -76,6 +78,22 @@ QSplitter::handle {{ background: {BG}; }}
 
 
 DEVICE_ID = "LDS007"
+WLAN_HOST = "lds007.local"
+WLAN_PORT = 3333
+MODE_DEMO, MODE_SERIAL, MODE_WLAN = range(3)
+
+
+def parse_ident(buf):
+    """Sucht die Kennung in einer Antwort wie '#ID:LDS007'. None, wenn keine vollstaendige da ist."""
+    for key in (b"#ID:", b"#READY:", b"#PONG:"):
+        i = buf.rfind(key)
+        if i >= 0:
+            end = buf.find(b"\r", i)
+            if end < 0:
+                end = buf.find(b"\n", i)
+            if end > 0:
+                return buf[i + len(key):end].split(b",")[0].decode(errors="replace").strip()
+    return None
 
 
 def probe_port(port, baud=115200, timeout=2.5):
@@ -101,18 +119,41 @@ def probe_port(port, baud=115200, timeout=2.5):
                 s.write(b"#ID?\n")
                 next_ask = time.time() + 0.4
             buf = (buf + s.read(512))[-4096:]
-            for key in (b"#ID:", b"#READY:", b"#PONG:"):
-                i = buf.rfind(key)
-                if i >= 0:
-                    end = buf.find(b"\r", i)
-                    if end < 0:
-                        end = buf.find(b"\n", i)
-                    if end > 0:
-                        found = buf[i + len(key):end].split(b",")[0].decode(errors="replace").strip()
-                        break
+            found = parse_ident(buf)
     finally:
         s.close()
     return found
+
+
+def split_host(text):
+    """'host' oder 'host:port' -> (host, port)."""
+    host, _, port = text.strip().partition(":")
+    if not host:
+        raise ValueError("Keine WLAN-Adresse angegeben")
+    if port and not (port.isdigit() and 0 < int(port) < 65536):
+        raise ValueError(f"Ungültiger Port: {port}")
+    return host, int(port) if port else WLAN_PORT
+
+
+def probe_host(host, port, timeout=2.5):
+    """Wie probe_port, aber ueber WLAN. Wirft OSError, wenn keine Verbindung zustande kommt."""
+    with socket.create_connection((host, port), timeout=3) as s:
+        s.settimeout(0.2)
+        s.sendall(b"#ID?\n")
+        buf = b""
+        t_end = time.time() + timeout
+        while time.time() < t_end:
+            try:
+                data = s.recv(4096)
+            except socket.timeout:
+                continue
+            if not data:
+                break
+            buf = (buf + data)[-8192:]
+            found = parse_ident(buf)
+            if found:
+                return found
+    return None
 
 
 # ----------------------------------------------------------------------------
@@ -131,6 +172,32 @@ class SerialSource:
 
     def close(self):
         self.ser.close()
+
+
+class TcpSource:
+    """ESP32 ueber WLAN. Liefert denselben Bytestrom wie der COM-Port."""
+
+    def __init__(self, host, port):
+        self.sock = socket.create_connection((host, port), timeout=3)
+        self.sock.settimeout(1)
+
+    def read(self):
+        self.sock.setblocking(False)
+        try:
+            data = self.sock.recv(65536)
+        except BlockingIOError:
+            return b""
+        finally:
+            self.sock.settimeout(1)
+        if not data:
+            raise ConnectionError("Verbindung vom ESP32 beendet")
+        return data
+
+    def write(self, b):
+        self.sock.sendall(b)
+
+    def close(self):
+        self.sock.close()
 
 
 class DemoSource:
@@ -273,7 +340,7 @@ class Radar(pg.PlotWidget):
 # Hauptfenster
 # ----------------------------------------------------------------------------
 class MainWindow(QtWidgets.QMainWindow):
-    def __init__(self, demo=True):
+    def __init__(self, mode=MODE_DEMO, host=WLAN_HOST):
         super().__init__()
         self.setWindowTitle(f"LidarScanner {__version__} · LDS-007")
         self.resize(1500, 900)
@@ -283,14 +350,17 @@ class MainWindow(QtWidgets.QMainWindow):
 
         # ---------- Bedienleiste ----------
         self.mode = QtWidgets.QComboBox()
-        self.mode.addItems(["Demo-Gerät", "Seriell (USB-UART)"])
-        self.mode.setCurrentIndex(0 if demo else 1)
+        self.mode.addItems(["Demo-Gerät", "Seriell (USB-UART)", "WLAN (TCP)"])
+        self.mode.setCurrentIndex(mode)
+        self.host = QtWidgets.QLineEdit(host)
+        self.host.setMinimumWidth(110)
+        self.host.setToolTip("Adresse des ESP32: Name oder IP, bei Bedarf mit :Port")
         self.port = QtWidgets.QComboBox()
         self.port.setMinimumWidth(110)
-        refresh = QtWidgets.QPushButton("⟳")
+        refresh = self.refresh_btn = QtWidgets.QPushButton("⟳")
         refresh.setToolTip("Ports neu suchen")
         self.find_btn = QtWidgets.QPushButton("LDS007 suchen")
-        self.find_btn.setToolTip("Alle COM-Ports mit #ID? abfragen und den LDS007-ESP32 auswählen")
+        self.find_btn.setToolTip("LDS007-ESP32 mit #ID? suchen: an allen COM-Ports oder unter der WLAN-Adresse")
         self.baud = QtWidgets.QComboBox()
         self.baud.addItems(["115200", "230400", "153600", "128000", "57600"])
         self.fmt = QtWidgets.QComboBox()
@@ -342,7 +412,7 @@ class MainWindow(QtWidgets.QMainWindow):
         b_csv.setToolTip("Aktuellen Scan speichern")
 
         bar = QtWidgets.QHBoxLayout()
-        for w in (self.mode, self.port, refresh, self.find_btn, self.baud, self.fmt, self.conn,
+        for w in (self.mode, self.host, self.port, refresh, self.find_btn, self.baud, self.fmt, self.conn,
                   self.run_btn, self.stop_btn,
                   self._sep(), self.cmd, b_send, self._sep(),
                   self.color_by, self.persist, self.rng, self.cs, self.show_inv,
@@ -470,7 +540,7 @@ class MainWindow(QtWidgets.QMainWindow):
         refresh.clicked.connect(self.refresh_ports)
         self.find_btn.clicked.connect(self.find_device)
         self.conn.clicked.connect(self.toggle)
-        b_send.clicked.connect(lambda: self.send(self.cmd.text().encode()))
+        b_send.clicked.connect(self.send_cmd)
         self.run_btn.clicked.connect(self.start_lidar)
         self.stop_btn.clicked.connect(self.stop_lidar)
         self.cs.toggled.connect(lambda v: setattr(self.parser, "check_checksum", v))
@@ -501,7 +571,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._update_timer.timeout.connect(self._check_update_result)
         self._update_timer.start(500)
         self._update_polls = 0
-        if demo:
+        if mode == MODE_DEMO:
             self.toggle()
             self.start_lidar()
 
@@ -551,9 +621,12 @@ class MainWindow(QtWidgets.QMainWindow):
         self.beam_slider.setEnabled(on)
 
     def _mode_changed(self):
-        serial_mode = self.mode.currentIndex() == 1
+        mode = self.mode.currentIndex()
         for w in (self.port, self.baud, self.fmt):
-            w.setEnabled(serial_mode)
+            w.setEnabled(mode == MODE_SERIAL)
+        for w in (self.port, self.refresh_btn, self.baud, self.fmt):
+            w.setVisible(mode != MODE_WLAN)
+        self.host.setVisible(mode == MODE_WLAN)
         self.find_btn.setEnabled(True)
 
     def refresh_ports(self):
@@ -566,11 +639,30 @@ class MainWindow(QtWidgets.QMainWindow):
             self.port.setItemData(self.port.count() - 1, p.description,
                                   QtCore.Qt.ToolTipRole)
 
+    def find_wlan(self):
+        if self.src:
+            self.toggle()
+        try:
+            host, port = split_host(self.host.text())
+            self.status.setText(f"Frage {host} ab …")
+            QtWidgets.QApplication.processEvents()
+            ident = probe_host(host, port)
+        except (OSError, ValueError) as e:
+            self.status.setText(f"Nicht erreichbar: {e}")
+            return
+        if ident and ident.upper() == DEVICE_ID:
+            self.status.setText(f"{DEVICE_ID} gefunden unter {host}. „Verbinden“ klicken.")
+        else:
+            self.status.setText(f"Unter {host} antwortet kein {DEVICE_ID}.")
+
     def find_device(self):
+        if self.mode.currentIndex() == MODE_WLAN:
+            self.find_wlan()
+            return
         if serial is None:
             self.status.setText("pyserial ist nicht installiert")
             return
-        if self.src and self.mode.currentIndex() == 1:
+        if self.src and self.mode.currentIndex() == MODE_SERIAL:
             self.toggle()
         self.refresh_ports()
         baud = int(self.baud.currentText())
@@ -586,7 +678,7 @@ class MainWindow(QtWidgets.QMainWindow):
                     hit = i
         if hit is not None:
             self.port.setCurrentIndex(hit)
-            self.mode.setCurrentIndex(1)
+            self.mode.setCurrentIndex(MODE_SERIAL)
             self.status.setText(f"{DEVICE_ID} gefunden an {self.port.itemData(hit)}. „Verbinden“ klicken.")
         else:
             self.status.setText(f"Kein {DEVICE_ID} gefunden. Firmware geflasht und Baudrate richtig?")
@@ -624,9 +716,15 @@ class MainWindow(QtWidgets.QMainWindow):
         self.parser = LdsParser(self.cs.isChecked())
         self.reset_data()
         try:
-            if self.mode.currentIndex() == 0:
+            if self.mode.currentIndex() == MODE_DEMO:
                 self.src = DemoSource()
                 self.status.setText("Demo-Gerät verbunden. Mit ▶ Start loslegen (simulierter Raum, Person, Glasfront, Schrank).")
+            elif self.mode.currentIndex() == MODE_WLAN:
+                host, port = split_host(self.host.text())
+                self.status.setText(f"Verbinde mit {host} …")
+                QtWidgets.QApplication.processEvents()
+                self.src = TcpSource(host, port)
+                self.status.setText(f"Verbunden mit {host}. Mit ▶ Start den Lidar starten.")
             else:
                 if serial is None:
                     raise RuntimeError("pyserial ist nicht installiert")
@@ -648,13 +746,23 @@ class MainWindow(QtWidgets.QMainWindow):
         self.conn.style().unpolish(self.conn)
         self.conn.style().polish(self.conn)
         self.mode.setEnabled(not on)
+        self.host.setEnabled(not on)
         self.run_btn.setEnabled(on)
         self.stop_btn.setEnabled(on)
         self._set_running(False)
 
+    def send_cmd(self):
+        text = self.cmd.text()
+        if text.startswith("#"):
+            text += "\n"  # Steuerbefehle an den ESP32 enden mit einem Zeilenende
+        self.send(text.encode())
+
     def send(self, b):
         if self.src:
-            self.src.write(b)
+            try:
+                self.src.write(b)
+            except OSError:  # Verbindung weg: poll() meldet das und trennt
+                return
             self.hex.appendPlainText(f">> {b.decode(errors='replace')}")
 
     # ------------------------------------------------------------------
@@ -664,8 +772,8 @@ class MainWindow(QtWidgets.QMainWindow):
         try:
             data = self.src.read()
         except Exception as e:  # noqa: BLE001
-            self.status.setText(f"Lesefehler: {e}")
             self.toggle()
+            self.status.setText(f"Lesefehler: {e}")
             return
         if not data:
             return
@@ -790,14 +898,15 @@ class MainWindow(QtWidgets.QMainWindow):
         if f:
             self.fill_table(f)
         self.hud.setText(
-            f"◉ {'DEMO' if self.mode.currentIndex() == 0 else 'SERIELL'}   "
+            f"◉ {('DEMO', 'SERIELL', 'WLAN')[self.mode.currentIndex()]}   "
             f"{(f.rpm if f else 0):.0f} U/min   {hz:.1f} Hz   "
             f"{int((~np.isnan(self.dist) & ((now - self.stamp) < self.persist.value())).sum())} Punkte")
         self.hud.adjustSize()
         self._place_badge()
-        self.status.setText(
-            f"Bytes gesamt {p.bytes_total}   übersprungen {p.bytes_skipped}   "
-            f"Frames ok {p.frames_ok}")
+        if self._live():  # sonst Meldungen (Fehler, Suchergebnis) stehen lassen
+            self.status.setText(
+                f"Bytes gesamt {p.bytes_total}   übersprungen {p.bytes_skipped}   "
+                f"Frames ok {p.frames_ok}")
 
     def fill_table(self, f):
         raw = f.raw
@@ -894,10 +1003,15 @@ class MainWindow(QtWidgets.QMainWindow):
 def main():
     ap = argparse.ArgumentParser(description="LidarScanner GUI")
     ap.add_argument("--serial", action="store_true", help="echte Hardware statt Demo-Gerät")
+    ap.add_argument("--wlan", nargs="?", const=WLAN_HOST, metavar="ADRESSE",
+                    help=f"echte Hardware über WLAN (Standard: {WLAN_HOST})")
     args = ap.parse_args()
     pg.setConfigOptions(antialias=True)
     app = QtWidgets.QApplication(sys.argv)
-    w = MainWindow(demo=not args.serial)
+    if args.wlan:
+        w = MainWindow(MODE_WLAN, args.wlan)
+    else:
+        w = MainWindow(MODE_SERIAL if args.serial else MODE_DEMO)
     w.show()
     sys.exit(app.exec_())
 
