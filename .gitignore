@@ -8,3 +8,7 @@ dist/
 artifacts/build-portable/
 artifacts/
 packaging/howto/
+
+# Eigene Grundrisse (privat)
+software/gui/*grundriss*.json
+software/gui/*grundriss*.svg
