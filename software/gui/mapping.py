@@ -76,11 +76,20 @@ class Scan:
         cosi = np.abs((normal * pts).sum(axis=1)) / np.maximum(r, 1)
         wall = ok & (cnt >= 4) & (rough < 12 + 0.008 * r) & (cosi > 0.12)
         self.pts, self.normals = pts[wall], normal[wall]
+        # Gehoert der Punkt mit dem naechsten zur selben Flaeche? (nur zum Zeichnen)
+        k = np.flatnonzero(wall)
+        gap = np.hypot(*np.diff(self.pts, axis=0).T)
+        self.linked = (np.diff(k) <= 3) & (gap < np.diff(k) * r[k[:-1]] * 0.0175 * 3 + 40)
         # Wandlaenge, fuer die ein Punkt steht: sonst zaehlen nahe Waende zu viel
         self.weight = np.minimum(r[wall] * 0.0175 / cosi[wall], 200.0)
         # Kleinste Sichtweite im Nachbarbereich, 0 = unbekannt
         around = r[(np.arange(360)[:, None] + np.arange(-1, 2)) % 360]
         self.free = around.min(axis=1)
+
+    def main_direction(self):
+        """Vorherrschende Wandrichtung in Radiant (-45..45 Grad)."""
+        a = 4 * np.arctan2(self.normals[:, 1], self.normals[:, 0])
+        return math.atan2((self.weight * np.sin(a)).sum(), (self.weight * np.cos(a)).sum()) / 4
 
     def sees_through(self, p):
         """True je Punkt (im Koordinatensystem dieses Scans), an dem der Lidar freie Sicht hatte."""
@@ -221,7 +230,8 @@ class FloorMap:
             x, y, t = x + dx, y + dy, wrap(t + dt / 1000)
         return float(x), float(y), float(t)
 
-    def _judge(self, scan, pose):
+    def judge(self, scan, pose):
+        """Bewertet eine vorgegebene Lage (ohne Urteil ueber die Eindeutigkeit)."""
         p, n = transform(pose, scan.pts), rotate(pose[2], scan.normals)
         k, ok = self._pairs(p, n, 180)
         across = np.abs(((p - self.mp[k]) * self.mn[k]).sum(axis=1))
@@ -238,13 +248,17 @@ class FloorMap:
             m.stiff = float(np.linalg.eigvalsh((nn * w[ok, None]).T @ nn)[0] / w[ok].sum())
         return m
 
+    def snap(self, scan, pose):
+        """Legt den Scan aus einer grob richtigen Lage heraus an die Karte an."""
+        return self.judge(scan, self._refine(scan, pose))
+
     def locate(self, scan):
         """Bestimmt die Lage eines neuen Scans in der Karte."""
         if not self.scans:
             return Match((0.0, 0.0, 0.0), "sicher", "Erster Standort")
         if len(scan.pts) < 30 or len(self.mp) < 30:
             return Match((0.0, 0.0, 0.0), reason="Zu wenige Wandpunkte")
-        res = sorted((self._judge(scan, self._refine(scan, c)) for c in self._coarse(scan)),
+        res = sorted((self.judge(scan, self._refine(scan, c)) for c in self._coarse(scan)),
                      key=lambda m: -m.value)
         best = res[0]
         for m in res[1:]:

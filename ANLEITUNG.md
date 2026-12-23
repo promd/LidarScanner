@@ -25,6 +25,9 @@
 ## Genauer messen
 Unten rechts lässt sich die **Mittelung** einschalten (ruhigeres Bild) und die **Kalibrierung** öffnen (festen Messfehler herausrechnen). Schritt für Schritt: [KALIBRIERUNG.md](KALIBRIERUNG.md).
 
+## Grundriss aufnehmen
+Unten rechts auf **Grundriss** klicken, den Lidar nacheinander an mehreren Stellen aufstellen und jeweils **Standort aufnehmen** klicken. Schritt für Schritt: [GRUNDRISS.md](GRUNDRISS.md).
+
 ## Ohne Hardware (Demo)
 `start_lidar_gui.bat demo` oder `python lidar_gui.py`: Die GUI zeigt einen simulierten Raum.
 

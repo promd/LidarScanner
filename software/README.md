@@ -32,6 +32,7 @@ Links oben wählst du **Demo-Gerät**, **Seriell (USB-UART)** oder **WLAN (TCP)*
 - **Strahl:** Haken blendet den Scan-Strahl aus, der Schieber stellt die Dauer einer Strahl-Umdrehung ein (1 bis 10 s, Standard 4 s). Das betrifft nur die Anzeige, der Lidar dreht weiter mit ca. 5,5 U/s.
 - **Mittelung** (unten rechts): Distanz pro Winkel über 3, 5, 10 oder 20 Umdrehungen, ab Werk aus. Ausreißer werden verworfen (Median, dann Mittelwert der Werte in seiner Nähe). Das verringert die Streuung, aber keinen festen Messfehler. Der Lidar muss dabei stillstehen, Bewegungen erscheinen verzögert (10 Umdrehungen dauern gut 2 s).
 - **Kalibrierung** (unten rechts): bestimmt den festen Messfehler deines Lidars an einer Wand und rechnet ihn heraus. Die Werte stehen in `LidarScanner/kalibrierung.json` im Benutzerordner, siehe [KALIBRIERUNG.md](../KALIBRIERUNG.md).
+- **Grundriss** (unten rechts): setzt Scans von mehreren Standorten zusammen und erkennt dabei selbst, wo der Lidar steht. Mit Projektdatei, Streckenmessung und SVG-Export, siehe [GRUNDRISS.md](../GRUNDRISS.md).
 - Prüfsumme abschaltbar, „Einfrieren“, Scan als CSV speichern (inkl. Flags). Mit Mittelung enthält die Spalte `streuung_mm` die Standardabweichung je Winkel und `messwerte` die Zahl der gültigen Werte. Eine große Streuung deutet auf Kanten, Ausreißer oder Bewegung hin. `distanz_roh_mm` ist die Distanz ohne Kalibrierung, `kalibriert` ist 1, wenn `distanz_mm` korrigiert wurde.
 
 ### Das Demo-Gerät simuliert

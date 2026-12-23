@@ -26,6 +26,7 @@ import pyqtgraph as pg
 import calibration
 from averaging import ScanAverager
 from calibration_dialog import CalibrationDialog
+from floorplan_window import FloorplanWindow
 from lds_protocol import LdsParser
 from version import __version__
 import update
@@ -68,7 +69,10 @@ QPushButton#run {{ background: #1f6f4a; color: white; font-weight: 600; border: 
 QPushButton#run[active="true"] {{ background: #2fd08a; color: #04140f; }}
 QPushButton#halt {{ background: #7a2630; color: white; font-weight: 600; border: none; padding: 5px 16px; }}
 QPushButton#halt[active="true"] {{ background: {ERR}; }}
-QPushButton#run:disabled, QPushButton#halt:disabled {{ background: #1a2530; color: #50606c; }}
+QPushButton:disabled {{ color: #50606c; }}
+QGroupBox {{ border: 1px solid {GRID}; border-radius: 6px; margin-top: 10px; padding-top: 6px; }}
+QGroupBox::title {{ subcontrol-origin: margin; left: 8px; color: {DIM}; }}
+QPushButton#primary:disabled, QPushButton#run:disabled, QPushButton#halt:disabled {{ background: #1a2530; color: #50606c; }}
 QPushButton#update {{ background: #ffb020; color: #1a1205; font-weight: 600; border: none; padding: 3px 14px; }}
 QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox {{ background: #0f161d; border: 1px solid #27404d; border-radius: 6px; padding: 3px 6px; }}
 QCheckBox::indicator {{ width: 14px; height: 14px; }}
@@ -543,6 +547,11 @@ class MainWindow(QtWidgets.QMainWindow):
         self.cal_btn = QtWidgets.QPushButton()
         self.cal_btn.clicked.connect(self.open_calibration)
         foot.addWidget(self.cal_btn)
+        self.plan_btn = QtWidgets.QPushButton("Grundriss")
+        self.plan_btn.setToolTip("Scans von mehreren Standorten zu einem Grundriss zusammensetzen")
+        self.plan_btn.clicked.connect(self.open_floorplan)
+        foot.addWidget(self.plan_btn)
+        self.plan_win = None
         self.update_btn = QtWidgets.QPushButton()
         self.update_btn.setObjectName("update")
         self.update_btn.hide()
@@ -686,6 +695,16 @@ class MainWindow(QtWidgets.QMainWindow):
         self.cal_dialog.show()
         self.cal_dialog.raise_()
         self.cal_dialog.activateWindow()
+
+    def open_floorplan(self):
+        first = self.plan_win is None
+        if first:
+            self.plan_win = FloorplanWindow(self)
+        self.plan_win.show()
+        self.plan_win.raise_()
+        self.plan_win.activateWindow()
+        if first:
+            self.plan_win.offer_recovery()
 
     def _pause_toggled(self, on):
         if not on:
